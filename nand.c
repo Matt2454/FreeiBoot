@@ -80,82 +80,69 @@ error_t nand_device_erase_single_block(nand_device_t *_dev, uint32_t _chip, uint
 	return _dev->erase_single_block(_dev, _chip, _block);
 }
 
-error_t nand_device_read_special_page(nand_device_t *_dev, uint32_t _ce, char _page[16], uint8_t *_buffer, size_t _amt)
+error_t nand_device_read_special_page(nand_device_t *_dev, uint32_t _ce,
+		const char _page[NAND_SPECIAL_PAGE_SIGNATURE_SIZE], uint8_t *_buffer, size_t _amt)
 {
-	uint16_t bankAddressSpace;
+	enum { lengthOffset = 0x34, payloadOffset = 0x38 };
+	uint16_t bankAddressSpace, numCE;
 	uint32_t bytesPerPage, blocksPerCE, pagesPerBlock, blocksPerBank;
 
-	error_t ret = nand_device_get_info(_dev, diBytesPerPage, &bytesPerPage, sizeof(bytesPerPage));
-	if(FAILED(ret))
+	if(!_dev || !_page)
+		return EINVAL;
+	if(FAILED(nand_device_get_info(_dev, diBytesPerPage, &bytesPerPage, sizeof(bytesPerPage))) ||
+			FAILED(nand_device_get_info(_dev, diBlocksPerCE, &blocksPerCE, sizeof(blocksPerCE))) ||
+			FAILED(nand_device_get_info(_dev, diPagesPerBlock, &pagesPerBlock, sizeof(pagesPerBlock))) ||
+			FAILED(nand_device_get_info(_dev, diBlocksPerBank_dw, &blocksPerBank, sizeof(blocksPerBank))) ||
+			FAILED(nand_device_get_info(_dev, diBankAddressSpace, &bankAddressSpace, sizeof(bankAddressSpace))) ||
+			FAILED(nand_device_get_info(_dev, diNumCE, &numCE, sizeof(numCE))))
+		return EINVAL;
+	if(_ce >= numCE || bytesPerPage < payloadOffset || !blocksPerCE || !pagesPerBlock ||
+			!blocksPerBank || bankAddressSpace < blocksPerBank)
 		return EINVAL;
 
-	ret = nand_device_get_info(_dev, diBlocksPerCE, &blocksPerCE, sizeof(blocksPerCE));
-	if(FAILED(ret))
+	uint32_t lastBlock = blocksPerCE - 1;
+	if((uint64_t)(lastBlock / blocksPerBank) * bankAddressSpace + lastBlock % blocksPerBank > 0xffffffffU)
 		return EINVAL;
 
-	ret = nand_device_get_info(_dev, diPagesPerBlock, &pagesPerBlock, sizeof(pagesPerBlock));
-	if(FAILED(ret))
-		return EINVAL;
+	uint8_t *buffer = memalign(DMA_ALIGN, bytesPerPage);
+	if(!buffer)
+		return ENOMEM;
 
-	ret = nand_device_get_info(_dev, diBlocksPerBank_dw, &blocksPerBank, sizeof(blocksPerBank));
-	if(FAILED(ret))
-		return EINVAL;
-
-	ret = nand_device_get_info(_dev, diBankAddressSpace, &bankAddressSpace, sizeof(bankAddressSpace));
-	if(FAILED(ret))
-		return EINVAL;
-
-	uint8_t* buffer = memalign(DMA_ALIGN, bytesPerPage);
-	int lowestBlock = blocksPerCE - (blocksPerCE / 10);
-	int block;
-	for(block = blocksPerCE - 1; block >= lowestBlock; block--)
+	error_t result = ENOENT;
+	uint32_t lowestBlock = blocksPerCE - blocksPerCE / 10;
+	for(uint32_t nextBlock = blocksPerCE; nextBlock > lowestBlock;)
 	{
-		int page;
+		uint32_t block = --nextBlock;
+		uint32_t physicalBlock = (block / blocksPerBank) * bankAddressSpace + block % blocksPerBank;
 		int badBlockCount = 0;
-		for(page = 0; page < pagesPerBlock; page++)
+		for(uint32_t page = 0; page < pagesPerBlock && badBlockCount <= 2; page++)
 		{
-			uint32_t physicalBlock = (block / blocksPerBank) * bankAddressSpace + (block % blocksPerBank);
-
-			if(badBlockCount > 2)
-			{
-				DebugPrintf("vfl: read_special_page - too many bad pages, skipping block %d\r\n", block);
-				break;
-			}
-
-			int ret = nand_device_read_single_page(_dev, _ce, physicalBlock, page, buffer, NULL, 0);
-			if(ret != 0)
-			{
+			error_t ret = nand_device_read_single_page(_dev, _ce, physicalBlock, page, buffer, NULL, 0);
+			if(ret != SUCCESS) {
 				if(ret == 1)
-				{
-					DebugPrintf("vfl: read_special_page - found 'badBlock' on ce %d, page %d\r\n", _ce, (block * pagesPerBlock) + page);
 					badBlockCount++;
-				}
-
-				DebugPrintf("vfl: read_special_page - skipping ce %d, page %d\r\n", _ce, (block * pagesPerBlock) + page);
 				continue;
 			}
+			if(memcmp(buffer, _page, NAND_SPECIAL_PAGE_SIGNATURE_SIZE) != 0)
+				continue;
 
-			if(memcmp(buffer, _page, 16) == 0)
-			{
-				if(_buffer)
-				{
-					size_t amt = ((size_t*)buffer)[13];
-					if(amt > _amt)
-						amt = _amt;
-
-					memcpy(_buffer, buffer + 0x38, amt);
-				}
-
-				free(buffer);
-				return SUCCESS;
+			uint32_t amt = (uint32_t)buffer[lengthOffset] |
+				((uint32_t)buffer[lengthOffset + 1] << 8) |
+				((uint32_t)buffer[lengthOffset + 2] << 16) |
+				((uint32_t)buffer[lengthOffset + 3] << 24);
+			if(amt > bytesPerPage - payloadOffset) {
+				result = EIO;
+				continue;
 			}
-			else
-				DebugPrintf("vfl: did not find signature on ce %d, page %d\r\n", _ce, (block * pagesPerBlock) + page);
+			if(_buffer)
+				memcpy(_buffer, buffer + payloadOffset, MIN(amt, _amt));
+			free(buffer);
+			return SUCCESS;
 		}
 	}
 
 	free(buffer);
-	return ENOENT;
+	return result;
 }
 
 error_t nand_device_enable_encryption(nand_device_t *_dev, int _enabled)

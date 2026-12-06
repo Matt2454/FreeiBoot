@@ -104,7 +104,9 @@ error_t nand_device_write_single_page(nand_device_t *_dev, uint32_t _chip, uint3
 
 error_t nand_device_erase_single_block(nand_device_t *_dev, uint32_t _chip, uint32_t _block);
 
-error_t nand_device_read_special_page(nand_device_t *_dev, uint32_t _ce, char _page[16],
+#define NAND_SPECIAL_PAGE_SIGNATURE_SIZE 16
+error_t nand_device_read_special_page(nand_device_t *_dev, uint32_t _ce,
+        const char _page[NAND_SPECIAL_PAGE_SIGNATURE_SIZE],
 		uint8_t* _buffer, size_t _amt);
 
 error_t nand_device_enable_encryption(nand_device_t *_dev, int _enabled);
