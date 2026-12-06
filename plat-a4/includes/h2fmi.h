@@ -150,8 +150,8 @@ typedef struct _h2fmi_struct
 } h2fmi_struct_t;
 
 extern h2fmi_geometry_t h2fmi_geometry;
-uint32_t h2fmi_aes_enabled;
-uint32_t h2fmi_data_whitening_enabled;
+extern uint32_t h2fmi_aes_enabled;
+extern uint32_t h2fmi_data_whitening_enabled;
 
 void h2fmi_set_encryption(uint32_t _arg);
 void h2fmi_set_whitening(uint32_t _arg);
@@ -181,13 +181,13 @@ typedef struct _locker_entry {
 } LockerEntry;
 
 typedef struct _plog_struct {
-	uint8_t header[0x38]; // header[0:16] XOR header[16:32] = ’ecaF’ + dw(0x1) + dw(0x1) + dw(0x0)
+	uint8_t header[0x38]; // header[0:16] XOR header[16:32] = â€™ecaFâ€™ + dw(0x1) + dw(0x1) + dw(0x0)
 	uint32_t generation;
 	uint32_t crc32; // headers + data
 
 	LockerEntry locker;
 } PLog;
-uint8_t DKey[32];
-uint8_t EMF[32];
+extern uint8_t DKey[32];
+extern uint8_t EMF[32];
 
 #endif //H2FMI_H

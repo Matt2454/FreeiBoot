@@ -14,8 +14,8 @@
 #include "aes.h"
 #include "sha1.h"
 
-uint8_t DKey[32];
-uint8_t EMF[32];
+uint8_t DKey[32] __attribute__((aligned(4)));
+uint8_t EMF[32] __attribute__((aligned(4)));
 
 typedef struct _nand_chipid
 {

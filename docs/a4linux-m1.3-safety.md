@@ -22,7 +22,7 @@ The test programs compile the changed production C code and substitute storage o
 
 ## Compiler settings
 
-The ARM driver now receives a single `-nostdlib`. The two host converter flags are scoped to a cloned SCons environment. Moving the LwVM state out of its header also removes those common symbols. The target's `-fcommon`, GNU89 inline setting, null-pointer optimization flag, and unused-variable exception remain pending separate ARM symbol and code-generation audits. The converter's legacy prototype and non-PIE workarounds remain scoped to that program.
+The ARM driver now receives a single `-nostdlib`. The two host converter flags are scoped to a cloned SCons environment. Moving the LwVM state out of its header and declaring the A4 H2FMI globals `extern` lets the target link with `-fno-common`. The GNU89 inline setting, null-pointer optimization flag, and unused-variable exception remain pending separate code-generation audits. The converter's legacy prototype and non-PIE workarounds remain scoped to that program.
 
 ## Remaining work
 
