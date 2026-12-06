@@ -6,7 +6,7 @@ This roadmap covers Milestones M2–M6. Hardware support is not implied by sourc
 
 **Goal:** establish provenance-aware maps of memory and MMIO for Apple A4 and Apple TV 2G, and document platform initialization, conflicts, assumptions, and unknowns.
 
-**Deliverables:** source inventory, classified `docs/platform/memory-map.md`, and `docs/platform/mmio-map.csv`, each identifying source path, symbol, and commit. Clearly distinguish facts present in source from independently hardware-verified facts.
+**Deliverables:** source inventory, classified `docs/platform/memory-map.md`, `docs/platform/mmio-map.csv`, interrupt/timer/UART and clock/power audits, and a complete source-classified peripheral inventory. Record source paths, symbols, and commits; clearly distinguish source evidence from independently hardware-verified facts.
 
 **Acceptance:** RAM ranges, firmware/linker/heap/page-table/stack conventions, and register blocks are extracted from source; conflicting A4-device definitions and unsupported Apple TV 2G assumptions are explicit; unresolved quantities stay unknown; mocked-storage tests pass; the reproducible ARM build is preserved.
 

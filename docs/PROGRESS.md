@@ -2,12 +2,13 @@
 
 ## Current milestone
 
-**M2.4 — Clock, Reset and Power Management Audit: source-audit deliverables complete; tests and reproducible builds pass.**
+**M2.5 — Complete Peripheral Inventory: source-audit deliverables and software validation complete.**
 Branch: `a4linux/m2-platform-audit`
 M2.1 base: `8acbb07`
 M2.2 base: `526af0e3548126237f701b49f1730cead048a79e`
 M2.3 base: `b19c5ca50c9885f688b998b36138e06cc05d0157`
 M2.4 base: `827f83995c4c48721e8dfd3473590976c508c5f3`
+M2.5 base: `a4862948a9faf818a856f0fd013c90f63a8a14df`
 Scope: offline source analysis and software-only validation. No hardware interaction, flashing, NAND operations, or legacy Linux handoff.
 
 ## Completed
@@ -65,6 +66,18 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Validate CSV structure, source-commit references, and documentation whitespace.
 - [x] Commit and push the documentation-only M2.4 audit.
 
+## M2.5 tasks
+
+- [x] Audit USB OTG/PHY, display and HDMI path, Ethernet MAC/PHY, GPIO/buttons, I2C, SPI, SDIO, wireless, audio, IR, MCU, DMA, and storage source selection.
+- [x] Distinguish generic A4 sources, ATV2 compile-time paths, external product/teardown documentation, and unresolved controller identities.
+- [x] Record exact source paths, symbols, and last-change commits in `docs/platform/peripherals.md` and `docs/platform/peripheral-map.csv`.
+- [x] Add Linux driver candidates, dependencies, bring-up priorities, lifecycle risks, and a source-level dependency diagram.
+- [x] Update MMIO, IRQ, and clock inventories where source findings justified clarification; correct the audio evidence in the research dossier.
+- [x] Run all existing mocked-storage regression tests.
+- [x] Run two reproducible ARM builds and compare ELF and flat-image outputs.
+- [x] Validate CSV shapes, source paths, source commit IDs, and documentation whitespace.
+- [x] Keep the milestone audit-only; do not activate USB, SDIO, MCU, NAND, or Linux handoff paths.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
@@ -86,6 +99,13 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - Reset evidence is limited to peripheral-local reset writes, a restricted clock-gate bit-31 pulse, and raw A4 reboot literals at `0xBF102020/24/2C`; no complete A4 Linux reset-controller or power-domain provider exists in the source reviewed.
 - A4 `platform_shutdown()` leaves DMA shutdown and watchdog disable commented out and has no PMU/clock shutdown sequence. Actual power dependencies and safe shutdown ordering remain unknown.
 - M1.3's documented storage and hardware limitations remain outstanding; mocked regression coverage does not validate media power-loss recovery or physical-device behavior.
+- No A4 source identity or board route is established for the Apple TV 2G Ethernet MAC/PHY, HDMI transmitter/bridge, audio engine/optical transmitter, IR receiver, Wi-Fi host path, or Bluetooth transport. Product/teardown documentation establishes only external feature or component leads.
+- The generic A4 SDIO host is not connected to an A4 WLAN client in the ATV2 source selection; `sdio_setup()` is explicit-command-only. Board card identity, reset/power sequence, and firmware remain unknown.
+- ATV2's selected 720p display path returns before framebuffer setup. The product HDMI feature does not identify a working HDMI output route or transmitter in source.
+- ATV2 selects a no-op audio implementation. The remote MCU code uses UART4 but its role is not documented; neither that code nor generic button GPIO reads establish IR support.
+- `plat-a4/accel.c` has a source-intended LIS331DLH I2C client but is absent from the A4 target source list; no ATV2 accelerometer is established.
+- `h2fmi_init` is registered with `MODULE_INIT` and its source path reads NAND chip IDs and invokes VFL/FTL detection. This audit did not execute firmware or any storage operation; the existing target lifecycle remains a storage-access risk.
+- cDMA endpoint ownership remains undocumented; USB core DMA is distinct, SDIO SDMA/ADMA fields are unused by the current implementation, and platform DMA/USB shutdown remains unresolved.
 
 ## Validation status
 
@@ -102,6 +122,9 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.4 mocked-storage regression suite | Pass at `827f839`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
 | M2.4 reproducible ARM builds | Pass: two independent builds from base `827f839` matched; ELF 361388 bytes, SHA-256 `72f196225a9a23f978cad430246035a8d09ca90ed4eb9579a58e8d6c036ee42a`; flat image 300556 bytes, SHA-256 `221e9a71458eb18e975b19681da6f194a8e0d63d2be351d757a8a02d0dba84d2` |
 | M2.4 clock/MMIO CSV shape, source provenance, and documentation whitespace | Pass: clock inventory 83 records/14 fields; MMIO inventory 21 records/8 fields; IRQ inventory 17 records/10 fields; source commit IDs exist; 50 derived clock rows match source initializer fields; `git diff --check` clean |
+| M2.5 mocked-storage regression suite | Pass at `a486294`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
+| M2.5 reproducible ARM builds | Pass: two independent builds from `a486294` matched; ELF 361388 bytes, SHA-256 `b438bc4ac7f45fd70fec24fcba67251c21b9cec444186a0d4229b4d4564f1d7c`; flat image 300556 bytes, SHA-256 `7e65d52a10a5c8e88f64fea1cebc098304d00daba768ba2e27c0a84927ef996a` |
+| M2.5 peripheral/MMIO/IRQ/clock CSV shapes and provenance | Pass: peripheral inventory 19 records/12 fields; MMIO 21/8; IRQ 17/10; clock 83/14; source paths and commit IDs exist; `git diff --check` clean |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -127,3 +150,10 @@ The clock and power-management audit documents and inventories are complete.
 Regression tests, two reproducible ARM builds, source-to-CSV validation, and
 whitespace checks pass. No runtime source was modified. The documentation-only
 commit and push complete this milestone; stop after M2.4.
+
+## M2.5 disposition
+
+The peripheral audit documents and inventories are complete. Regression tests,
+two reproducible ARM builds, source-path/commit validation, CSV shape checks,
+and whitespace checks pass. No runtime source was modified. No physical
+hardware, flashing, NAND operation, or legacy Linux handoff was used.
