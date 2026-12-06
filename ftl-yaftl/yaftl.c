@@ -501,17 +501,20 @@ static int writeCxtInfo(uint32_t _page, void* _buf)
 	return 0;
 }
 
-static int flushQuick()
+static error_t flushQuick(void)
 {
 	int32_t block = 0;
 	uint32_t page = 0;
 	uint32_t ftlCxtBlock = 0;
 	uint32_t lastBlock = 0;
 	void* tempBuf = NULL;
-	int result = 0;
+	error_t result;
 
 	if (sInfo.field_78)
-		return 0;
+		return SUCCESS;
+	if(!sGeometry.pagesPerSublk || sInfo.selCtrlBlockIndex >= ARRAY_SIZE(sInfo.FTLCtrlBlock) ||
+			sInfo.FTLCtrlBlock[sInfo.selCtrlBlockIndex] >= sGeometry.numBlocks)
+		return EINVAL;
 
 	for (block = 0; block < sGeometry.numBlocks; block++) {
 		if (sInfo.blockArray[block].status == BLOCKSTATUS_FREE
@@ -549,10 +552,7 @@ static int flushQuick()
 
 	if (sInfo.ftlCxtPage == 0xFFFFFFFF) {
 		block = sInfo.FTLCtrlBlock[sInfo.selCtrlBlockIndex];
-		int result = writeCxtInfo(block * sGeometry.pagesPerSublk, tempBuf);
-		
-		if (result != 0)
-			goto FLUSHQUICK_REPLACE_BLOCK;
+		result = writeCxtInfo(block * sGeometry.pagesPerSublk, tempBuf);
 
 		free(tempBuf);
 		return result;
@@ -568,135 +568,144 @@ static int flushQuick()
 		&& ftlCxtBlock == lastBlock)
 	{
 		result = writeCxtInfo(page, tempBuf);
-		if (result != 0)
-			goto FLUSHQUICK_REPLACE_BLOCK;
-
 		free(tempBuf);
-		return 0;
+		return result;
 	}
 
-	// Else, replace the block :(
-	block = sInfo.FTLCtrlBlock[sInfo.selCtrlBlockIndex];
-	sInfo.blockArray[block].status = BLOCKSTATUS_FTLCTRL;
-	
-	// Choose the next one.
-	++sInfo.selCtrlBlockIndex;
-	sInfo.selCtrlBlockIndex %= 3;
-	block = sInfo.FTLCtrlBlock[sInfo.selCtrlBlockIndex];
-	
-	sInfo.blockArray[block].status = BLOCKSTATUS_FTLCTRL_SEL;
-	vfl_erase_single_block(vfl, block, TRUE);
-	++sInfo.blockArray[block].eraseCount;
-	++sInfo.totalEraseCount;
-	
-	result = writeCxtInfo(block * sGeometry.pagesPerSublk, tempBuf);
-	if (result != 0)
-		goto FLUSHQUICK_REPLACE_BLOCK;
+	// Prepare a distinct control block and keep the last valid context intact.
+	unsigned int nextIndex = (sInfo.selCtrlBlockIndex + 1) % ARRAY_SIZE(sInfo.FTLCtrlBlock);
+	uint32_t nextBlock = sInfo.FTLCtrlBlock[nextIndex];
+	if(nextBlock >= sGeometry.numBlocks || nextBlock == ftlCxtBlock) {
+		free(tempBuf);
+		return EINVAL;
+	}
 
-	free(tempBuf);
-	return 0;
-
-FLUSHQUICK_REPLACE_BLOCK:
-	// Erase the failed block
-	vfl_erase_single_block(vfl, block, TRUE);
-	++sInfo.blockArray[block].eraseCount;
-	++sInfo.totalEraseCount;
-	sInfo.blockArray[block].status = BLOCKSTATUS_FTLCTRL;
-
-	// Choose a new block
-	++sInfo.selCtrlBlockIndex;
-	sInfo.selCtrlBlockIndex %= 3;
-	block = sInfo.selCtrlBlockIndex;
-
-	sInfo.blockArray[block].status = BLOCKSTATUS_FTLCTRL_SEL;
-	vfl_erase_single_block(vfl, block, TRUE);
-	++sInfo.blockArray[block].eraseCount;
-	sInfo.ftlCxtPage = 0xFFFFFFFF;
-	++sInfo.totalEraseCount;
+	result = vfl_erase_single_block(vfl, nextBlock, TRUE);
+	if(result == SUCCESS) {
+		sInfo.blockArray[nextBlock].eraseCount++;
+		sInfo.totalEraseCount++;
+		result = writeCxtInfo(nextBlock * sGeometry.pagesPerSublk, tempBuf);
+	}
+	if(result == SUCCESS) {
+		sInfo.blockArray[sInfo.FTLCtrlBlock[sInfo.selCtrlBlockIndex]].status = BLOCKSTATUS_FTLCTRL;
+		sInfo.selCtrlBlockIndex = nextIndex;
+		sInfo.blockArray[nextBlock].status = BLOCKSTATUS_FTLCTRL_SEL;
+	}
 	free(tempBuf);
 	return result;
 }
 
-void YAFTL_Flush()
+static error_t rotate_control_blocks(Boolean *rotated)
 {
-	static uint16_t numFlushes = 0;
+	uint16_t oldBlocks[ARRAY_SIZE(sInfo.FTLCtrlBlock)];
+	uint16_t newBlocks[ARRAY_SIZE(sInfo.FTLCtrlBlock)];
+	unsigned int found = 0;
+	*rotated = FALSE;
+	if(sInfo.blockStats.numAvailable < ARRAY_SIZE(newBlocks))
+		return SUCCESS;
 
-	uint16_t oldBlks[3];
-	uint32_t block;
-	uint32_t found = 0;
-	uint32_t i;
+	for(unsigned int i = 0; i < ARRAY_SIZE(oldBlocks); i++) {
+		oldBlocks[i] = sInfo.FTLCtrlBlock[i];
+		if(oldBlocks[i] >= sGeometry.numBlocks ||
+				(sInfo.blockArray[oldBlocks[i]].status != BLOCKSTATUS_FTLCTRL &&
+				 sInfo.blockArray[oldBlocks[i]].status != BLOCKSTATUS_FTLCTRL_SEL))
+			return EINVAL;
+		for(unsigned int j = 0; j < i; j++) {
+			if(oldBlocks[i] == oldBlocks[j])
+				return EINVAL;
+		}
+	}
 
-	gcPrepareToFlush();
-	if (numFlushes <= 1000)
-		goto FLUSH_QUICK;
+	// Select the complete set before changing allocation state or erasing.
+	for(uint32_t block = 0; block < sGeometry.numBlocks && block < 0xffff && found < ARRAY_SIZE(newBlocks); block++) {
+		uint32_t oldEraseCount = sInfo.blockArray[oldBlocks[found]].eraseCount;
+		if(sInfo.blockArray[block].status == BLOCKSTATUS_FREE && oldEraseCount > 50 &&
+				sInfo.blockArray[block].eraseCount < oldEraseCount - 50)
+			newBlocks[found++] = block;
+	}
+	if(found != ARRAY_SIZE(newBlocks))
+		return SUCCESS;
+	if(!sGeometry.pagesPerSublk || newBlocks[0] > 0xffffffffU / sGeometry.pagesPerSublk)
+		return EINVAL;
 
-	// Too many flushes - lets replace blocks.
-	numFlushes = 0;
-
-	// If there are not enough blocks, there's no choice.
-	if (sInfo.blockStats.numAvailable < 3)
-		goto FLUSH_QUICK;
-
-	if (sInfo.field_78) {
-		YAFTL_writeIndexTOC();
+	if(sInfo.field_78) {
+		CHAIN_FAIL(YAFTL_writeIndexTOC());
 		sInfo.field_78 = FALSE;
 	}
+	void *buffer = yaftl_alloc(MAX(sGeometry.bytesPerPage, sizeof(YAFTLInfo)));
+	if(!buffer)
+		return ENOMEM;
 
-	for (i = 0; i < 3; ++i)
-		oldBlks[i] = sInfo.FTLCtrlBlock[i];
-
-	// Replace all the blocks.
-	for (block = 0; block < sGeometry.numBlocks && found < 3; block++) {
-		// Must be a free block, with much better erase count.
-		if (sInfo.blockArray[block].status != BLOCKSTATUS_FREE
-			|| sInfo.blockArray[block].eraseCount + 50 >=
-			   sInfo.blockArray[oldBlks[found]].eraseCount)
-		{
-			continue;
+	error_t ret = SUCCESS;
+	for(unsigned int i = 0; i < ARRAY_SIZE(newBlocks); i++) {
+		BlockStruct *block = &sInfo.blockArray[newBlocks[i]];
+		if(block->unkn5) {
+			ret = vfl_erase_single_block(vfl, newBlocks[i], TRUE);
+			if(ret != SUCCESS)
+				goto done;
+			block->unkn5 = 0;
+			block->eraseCount++;
+			sInfo.totalEraseCount++;
+			sInfo.maxBlockEraseCount = MAX(sInfo.maxBlockEraseCount, block->eraseCount);
 		}
+		block->status = i ? BLOCKSTATUS_FTLCTRL : BLOCKSTATUS_FTLCTRL_SEL;
+	}
+	initBlockStats();
 
-		if (sInfo.blockArray[block].unkn5 != 0) {
-			// Need to erase.
-			if (FAILED(vfl_erase_single_block(vfl, block, TRUE)))
-				system_panic("yaftl: erase block %d failed\r\n", block);
-
-			sInfo.blockArray[block].unkn5 = 0;
-		}
-
-		sInfo.blockArray[block].status = BLOCKSTATUS_FTLCTRL;
-		sInfo.FTLCtrlBlock[found++] = block;
+	// A complete YAFTL context must exist before VFL can reference these blocks.
+	uint32_t oldContextPage = sInfo.ftlCxtPage;
+	ret = writeCxtInfo(newBlocks[0] * sGeometry.pagesPerSublk, buffer);
+	if(ret != SUCCESS)
+		goto done;
+	ret = vfl_write_context(vfl, newBlocks);
+	if(ret != SUCCESS) {
+		sInfo.ftlCxtPage = oldContextPage;
+		sInfo.field_78 = FALSE;
+		goto done;
 	}
 
-	if (found == 0)
-		goto FLUSH_QUICK;
-
-	vfl_write_context(vfl, sInfo.FTLCtrlBlock);
-
-	sInfo.ftlCxtPage = 0xFFFFFFFF;
+	memcpy(sInfo.FTLCtrlBlock, newBlocks, sizeof(newBlocks));
 	sInfo.selCtrlBlockIndex = 0;
-	sInfo.blockArray[sInfo.FTLCtrlBlock[0]].status = BLOCKSTATUS_FTLCTRL_SEL;
-
-	// Erase the old blocks.
-	for (i = 0; i < 3; ++i) {
-		block = oldBlks[i];
-		vfl_erase_single_block(vfl, oldBlks[i], TRUE);
-		sInfo.blockArray[block].status = BLOCKSTATUS_FREE;
-		++sInfo.blockArray[block].eraseCount;
-		sInfo.blockArray[block].readCount = 0;
-		sInfo.blockArray[block].validPagesINo = 0;
-		sInfo.blockArray[block].validPagesDNo = 0;
-		sInfo.blockArray[block].unkn5 = 0;
-		if (sInfo.blockArray[block].eraseCount > sInfo.maxBlockEraseCount)
-			sInfo.maxBlockEraseCount = sInfo.blockArray[block].eraseCount;
+	for(unsigned int i = 0; i < ARRAY_SIZE(oldBlocks); i++) {
+		ret = vfl_erase_single_block(vfl, oldBlocks[i], TRUE);
+		if(ret != SUCCESS)
+			goto done;
+		BlockStruct *block = &sInfo.blockArray[oldBlocks[i]];
+		block->status = BLOCKSTATUS_FREE;
+		block->eraseCount++;
+		block->readCount = 0;
+		block->validPagesINo = 0;
+		block->validPagesDNo = 0;
+		block->unkn5 = 0;
+		sInfo.totalEraseCount++;
+		sInfo.maxBlockEraseCount = MAX(sInfo.maxBlockEraseCount, block->eraseCount);
 	}
+	initBlockStats();
+	*rotated = TRUE;
 
-	// Mark the old blocks which remained as FTLCtrl blocks.
-	for (i = found; i < 3; ++i)
-		sInfo.blockArray[sInfo.FTLCtrlBlock[i]].status = BLOCKSTATUS_FTLCTRL;
+done:
+	free(buffer);
+	return ret;
+}
 
-FLUSH_QUICK:
-	while (flushQuick() != 0)
-		bufferPrintf("yaftl: flushQuick failed\r\n");
+void YAFTL_Flush()
+{
+	static uint16_t numFlushes;
+	Boolean rotated = FALSE;
+
+	gcPrepareToFlush();
+	if(++numFlushes > 1000) {
+		numFlushes = 0;
+		error_t ret = rotate_control_blocks(&rotated);
+		// Publication can fail after a new copy is visible. Stop using either set.
+		if(ret != SUCCESS)
+			system_panic("yaftl: control block rotation failed: 0x%08x\r\n", ret);
+	}
+	if(!rotated) {
+		error_t ret = flushQuick();
+		if(ret != SUCCESS)
+			system_panic("yaftl: flush failed: 0x%08x\r\n", ret);
+	}
 
 	sInfo.field_DC[2] = 0;
 	sInfo.field_DC[3] = 0;
