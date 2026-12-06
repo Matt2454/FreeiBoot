@@ -125,82 +125,82 @@ static void physical_to_virtual_150011(vfl_vsvfl_device_t *_vfl, uint32_t _pCE, 
 	*_vPage = (_vfl->geometry.pages_per_block * (pBlock / 2)) | (_pPage % 128);
 }
 
-static error_t virtual_block_to_physical_block(vfl_vsvfl_device_t *_vfl, uint32_t _vBank, uint32_t _vBlock, uint32_t *_pBlock)
+enum { VSVFL_POOL_FREE = 0xfff0, VSVFL_POOL_BAD = 0xfff1 };
+
+static error_t virtual_block_to_physical_block(vfl_vsvfl_device_t *vfl, uint32_t bank,
+		uint32_t block, uint32_t *physicalBlock)
 {
-	uint32_t pCE, pPage;
-
-	if(!_vfl->virtual_to_physical) {
-		bufferPrintf("vsvfl: virtual_to_physical hasn't been initialized yet!\r\n");
+	uint32_t ce, page;
+	if(!vfl->virtual_to_physical || !vfl->geometry.num_ce || !vfl->geometry.pages_per_block ||
+			bank >= vfl->geometry.banks_total || block >= vfl->geometry.blocks_per_bank_vfl)
 		return EINVAL;
-	}
 
-	_vfl->virtual_to_physical(_vfl, _vBank, _vfl->geometry.pages_per_block * _vBlock, &pCE, &pPage);
-	*_pBlock = pPage / _vfl->geometry.pages_per_block;
-
+	vfl->virtual_to_physical(vfl, bank, vfl->geometry.pages_per_block * block, &ce, &page);
+	uint32_t translated = page / vfl->geometry.pages_per_block;
+	if(ce != bank % vfl->geometry.num_ce || translated >= vfl->geometry.blocks_per_ce)
+		return EINVAL;
+	*physicalBlock = translated;
 	return SUCCESS;
 }
 
-static error_t physical_block_to_virtual_block(vfl_vsvfl_device_t *_vfl, uint32_t _pBlock, uint32_t *_vBank, uint32_t *_vBlock)
+static error_t reserved_pool_size(vfl_vsvfl_device_t *vfl, uint32_t ce, uint32_t *perBank)
 {
-	uint32_t vBank, vPage;
-
-	if(!_vfl->physical_to_virtual) {
-		bufferPrintf("vsvfl: physical_to_virtual hasn't been initialized yet!\r\n");
+	if(!vfl->contexts || ce >= ARRAY_SIZE(vfl->bbt) || ce >= vfl->geometry.num_ce || !vfl->bbt[ce])
 		return EINVAL;
-	}
-
-	_vfl->physical_to_virtual(_vfl, 0, _vfl->geometry.pages_per_block * _pBlock, &vBank, &vPage);
-	*_vBank = vBank / _vfl->geometry.num_ce;
-	*_vBlock = vPage / _vfl->geometry.pages_per_block;
-
+	vfl_vsvfl_context_t *context = &vfl->contexts[ce];
+	uint32_t banks = vfl->geometry.banks_per_ce;
+	if(!banks || banks > ARRAY_SIZE(context->replaced_block_count) ||
+			context->reserved_block_pool_start > vfl->geometry.blocks_per_bank_vfl)
+		return EINVAL;
+	uint32_t slots = vfl->geometry.blocks_per_bank_vfl - context->reserved_block_pool_start;
+	if(slots > ARRAY_SIZE(context->reserved_block_pool_map) / banks)
+		return EINVAL;
+	*perBank = slots;
 	return SUCCESS;
 }
 
-
-static int vfl_is_good_block(uint8_t* badBlockTable, uint32_t block) {
-	return (badBlockTable[block / 8] & (1 << (block % 8))) != 0;
+static error_t reserved_pool_block(vfl_vsvfl_device_t *vfl, uint32_t ce, uint32_t slot,
+		uint32_t perBank, uint32_t *physicalBlock)
+{
+	uint32_t bank = ce + vfl->geometry.num_ce * (slot / perBank);
+	uint32_t block = vfl->contexts[ce].reserved_block_pool_start + slot % perBank;
+	return virtual_block_to_physical_block(vfl, bank, block, physicalBlock);
 }
 
-static uint32_t remap_block(vfl_vsvfl_device_t *_vfl, uint32_t _ce, uint32_t _block, uint32_t *_isGood) {
-	DebugPrintf("vsvfl: remap_block: CE %d, block %d\r\n", _ce, _block);
+static int vfl_is_good_block(const uint8_t *badBlockTable, uint32_t block)
+{
+	return (badBlockTable[block / 8] & (1U << (block % 8))) != 0;
+}
 
-	if(vfl_is_good_block(_vfl->bbt[_ce], _block))
-		return _block;
+static void vfl_mark_bad_block(uint8_t *badBlockTable, uint32_t block)
+{
+	badBlockTable[block / 8] &= ~(1U << (block % 8));
+}
 
-	DebugPrintf("vsvfl: remapping block...\r\n");
-
-	if(_isGood)
-		_isGood = 0;
-
-	int pwDesPbn;
-	for(pwDesPbn = 0; pwDesPbn < _vfl->geometry.blocks_per_ce - _vfl->contexts[_ce].reserved_block_pool_start * _vfl->geometry.banks_per_ce; pwDesPbn++)
-	{
-		if(_vfl->contexts[_ce].reserved_block_pool_map[pwDesPbn] == _block)
-		{
-			uint32_t vBank, vBlock, pBlock;
-
-			/*
-			if(pwDesPbn >= _vfl->geometry.blocks_per_ce)
-				bufferPrintf("ftl: Destination physical block for remapping is greater than number of blocks per CE!");
-			*/
-
-			vBank = _ce + _vfl->geometry.num_ce * (pwDesPbn / (_vfl->geometry.blocks_per_bank_vfl - _vfl->contexts[_ce].reserved_block_pool_start));
-			vBlock = _vfl->contexts[_ce].reserved_block_pool_start + (pwDesPbn % (_vfl->geometry.blocks_per_bank_vfl - _vfl->contexts[_ce].reserved_block_pool_start));
-
-			if(FAILED(virtual_block_to_physical_block(_vfl, vBank, vBlock, &pBlock)))
-				system_panic("vfl: failed to convert virtual reserved block to physical\r\n");
-
-			return pBlock;
-		}
+static error_t remap_block(vfl_vsvfl_device_t *vfl, uint32_t ce, uint32_t block, uint32_t *mapped)
+{
+	uint32_t perBank;
+	CHAIN_FAIL(reserved_pool_size(vfl, ce, &perBank));
+	if(block >= vfl->geometry.blocks_per_ce || block >= VSVFL_POOL_FREE)
+		return EINVAL;
+	if(vfl_is_good_block(vfl->bbt[ce], block)) {
+		*mapped = block;
+		return SUCCESS;
 	}
 
-	bufferPrintf("vfl: failed to remap CE %d block 0x%04x\r\n", _ce, _block);
-	return _block;
+	for(uint32_t slot = 0; slot < perBank * vfl->geometry.banks_per_ce; slot++) {
+		if(vfl->contexts[ce].reserved_block_pool_map[slot] == block)
+			return reserved_pool_block(vfl, ce, slot, perBank, mapped);
+	}
+	return EIO;
 }
 
 static error_t virtual_page_number_to_physical(vfl_vsvfl_device_t *_vfl, uint32_t _vpNum, uint32_t* _ce, uint32_t* _page) {
 	uint32_t ce, vBank, ret, bank_offset, pBlock;
 
+	if(!_vfl->geometry.banks_total || !_vfl->geometry.num_ce || !_vfl->geometry.pages_per_sublk ||
+			!_vfl->geometry.blocks_per_bank)
+		return EINVAL;
 	vBank = _vpNum % _vfl->geometry.banks_total;
 	ce = vBank % _vfl->geometry.num_ce;
 
@@ -209,7 +209,7 @@ static error_t virtual_page_number_to_physical(vfl_vsvfl_device_t *_vfl, uint32_
 	if(FAILED(ret))
 		return ret;
 
-	pBlock = remap_block(_vfl, ce, pBlock, 0);
+	CHAIN_FAIL(remap_block(_vfl, ce, pBlock, &pBlock));
 
 	bank_offset = _vfl->geometry.bank_address_space * (pBlock / _vfl->geometry.blocks_per_bank);
 
@@ -498,63 +498,59 @@ static error_t vsvfl_store_vfl_cxt(vfl_vsvfl_device_t *_vfl, uint32_t _ce) {
 	return SUCCESS;
 }
 
-static error_t vsvfl_replace_bad_block(vfl_vsvfl_device_t *_vfl, uint32_t _ce, uint32_t _block) {
-	_vfl->bbt[_ce][_block >> 3] &= ~(1 << (_block & 7));
-	vfl_vsvfl_context_t *curVFLCxt = &_vfl->contexts[_ce];
-	int i;
-	uint32_t reserved_blocks = _vfl->geometry.blocks_per_ce - (curVFLCxt->reserved_block_pool_start * _vfl->geometry.banks_per_ce);
-	for (i = 0; i < reserved_blocks; i++) {
-		if(curVFLCxt->reserved_block_pool_map[i] != _block)
+static error_t vsvfl_replace_bad_block(vfl_vsvfl_device_t *vfl, uint32_t ce, uint32_t block)
+{
+	uint32_t perBank;
+	CHAIN_FAIL(reserved_pool_size(vfl, ce, &perBank));
+	if(block >= vfl->geometry.blocks_per_ce || block >= VSVFL_POOL_FREE ||
+			!vfl->physical_to_virtual || !vfl->geometry.pages_per_block)
+		return EINVAL;
+
+	vfl_vsvfl_context_t *context = &vfl->contexts[ce];
+	uint32_t slots = perBank * vfl->geometry.banks_per_ce;
+	uint32_t preferredBank, unusedPage;
+	vfl->physical_to_virtual(vfl, ce, vfl->geometry.pages_per_block * block, &preferredBank, &unusedPage);
+	if(preferredBank >= vfl->geometry.banks_total || preferredBank % vfl->geometry.num_ce != ce)
+		return EINVAL;
+	preferredBank /= vfl->geometry.num_ce;
+
+	uint32_t previousSlot = slots;
+	uint32_t failedPhysicalBlock = block;
+	uint32_t replacementSlot = slots;
+	uint32_t replacementBank = 0;
+	for(uint32_t slot = 0; slot < slots; slot++) {
+		uint16_t entry = context->reserved_block_pool_map[slot];
+		uint32_t bank = slot / perBank;
+		if(entry == block) {
+			if(previousSlot != slots)
+				return EINVAL;
+			CHAIN_FAIL(reserved_pool_block(vfl, ce, slot, perBank, &failedPhysicalBlock));
+			previousSlot = slot;
+		}
+		if(entry != VSVFL_POOL_FREE || context->replaced_block_count[bank] == 0xff)
 			continue;
-
-		uint32_t reserved_blocks_per_bank = _vfl->geometry.blocks_per_bank - curVFLCxt->reserved_block_pool_start;
-		uint32_t bank = _ce + _vfl->geometry.num_ce * (i / reserved_blocks_per_bank);
-		uint32_t block_number = curVFLCxt->reserved_block_pool_start + (i % reserved_blocks_per_bank);
-		uint32_t pBlock;
-		CHAIN_FAIL(virtual_block_to_physical_block(_vfl, bank, block_number, &pBlock));
-		_vfl->bbt[_ce][pBlock] &= ~(1 << (pBlock & 7));
-	}
-
-	uint32_t vBank = 0, vBlock;
-	CHAIN_FAIL(physical_block_to_virtual_block(_vfl, _block, &vBank, &vBlock));
-	while(curVFLCxt->replaced_block_count[vBank] < (_vfl->geometry.blocks_per_bank_vfl - curVFLCxt->reserved_block_pool_start)) {
-		uint32_t weirdBlock = curVFLCxt->replaced_block_count[vBank] + (_vfl->geometry.blocks_per_bank_vfl - curVFLCxt->reserved_block_pool_start) * vBank;
-		if(curVFLCxt->reserved_block_pool_map[weirdBlock] == 0xFFF0) {
-			curVFLCxt->reserved_block_pool_map[weirdBlock] = _block;
-			curVFLCxt->replaced_block_count[vBank]++;
-			return SUCCESS;
-		}
-		vBank++;
-	}
-
-	uint16_t drbc[16]; // dynamic replaced block count
-	for (i = 0; i < _vfl->geometry.banks_per_ce; i++) {
-		drbc[i] = i;
-	}
-	if(_vfl->geometry.banks_per_ce != 1) {
-		for(i = 0; i < (_vfl->geometry.banks_per_ce - 1); i++) {
-			int j;
-			for (j = i + 1; j < _vfl->geometry.banks_per_ce; j++) {
-				if(curVFLCxt->replaced_block_count[drbc[j]] < curVFLCxt->replaced_block_count[i]) {
-					drbc[j] = i;
-					drbc[i] = j;
-				}
-			}
+		if(replacementSlot == slots || (bank != replacementBank && replacementBank != preferredBank &&
+				(bank == preferredBank || context->replaced_block_count[bank] < context->replaced_block_count[replacementBank]))) {
+			replacementSlot = slot;
+			replacementBank = bank;
 		}
 	}
-	for (i = 0; i < _vfl->geometry.banks_per_ce; i++) {
-		while(curVFLCxt->replaced_block_count[drbc[i]] < (_vfl->geometry.blocks_per_bank_vfl - curVFLCxt->reserved_block_pool_start)) {
-			uint32_t weirdBlock = curVFLCxt->replaced_block_count[drbc[i]] + (_vfl->geometry.blocks_per_bank_vfl - curVFLCxt->reserved_block_pool_start) * vBank;
-			if(curVFLCxt->reserved_block_pool_map[weirdBlock] == 0xFFF0) {
-				curVFLCxt->reserved_block_pool_map[weirdBlock] = _block;
-				curVFLCxt->replaced_block_count[drbc[i]]++;
-				return SUCCESS;
-			}
-			i++;
-		}
-	}
-	system_panic("vsvfl_replace_bad_block: Failed to replace block\r\n");
-	return EIO;
+	if(replacementSlot == slots)
+		return ENOMEM;
+
+	uint32_t newPhysicalBlock;
+	CHAIN_FAIL(reserved_pool_block(vfl, ce, replacementSlot, perBank, &newPhysicalBlock));
+	if(newPhysicalBlock == failedPhysicalBlock || newPhysicalBlock == block ||
+			!vfl_is_good_block(vfl->bbt[ce], newPhysicalBlock))
+		return EINVAL;
+
+	vfl_mark_bad_block(vfl->bbt[ce], block);
+	vfl_mark_bad_block(vfl->bbt[ce], failedPhysicalBlock);
+	if(previousSlot != slots)
+		context->reserved_block_pool_map[previousSlot] = VSVFL_POOL_BAD;
+	context->reserved_block_pool_map[replacementSlot] = block;
+	context->replaced_block_count[replacementBank]++;
+	return SUCCESS;
 }
 
 static error_t vfl_vsvfl_erase_single_block(vfl_device_t *_vfl, uint32_t _vbn, int _replaceBadBlock) {
@@ -572,7 +568,7 @@ static error_t vfl_vsvfl_erase_single_block(vfl_device_t *_vfl, uint32_t _vbn, i
 		vfl->blockBuffer[bank] = pBlock;
 
 		if (is_block_in_scrub_list(vfl, pCE, pBlock)) {
-			vsvfl_replace_bad_block(vfl, pCE, pBlock);
+			CHAIN_FAIL(vsvfl_replace_bad_block(vfl, pCE, pBlock));
 			vfl_gen_checksum(vfl, pCE);
 			vfl_vsvfl_context_t *curVFLCxt = &vfl->contexts[pCE];
 			if(is_block_in_scrub_list(vfl, pCE, vfl->blockBuffer[bank])) {
@@ -587,7 +583,7 @@ static error_t vfl_vsvfl_erase_single_block(vfl_device_t *_vfl, uint32_t _vbn, i
 					if(i != curVFLCxt->scrub_list_length && curVFLCxt->scrub_list_length != 0)
 						curVFLCxt->scrub_list[i] = curVFLCxt->scrub_list[curVFLCxt->scrub_list_length];
 					vfl_gen_checksum(vfl, pCE);
-					vsvfl_store_vfl_cxt(vfl, pCE);
+					CHAIN_FAIL(vsvfl_store_vfl_cxt(vfl, pCE));
 					break;
 				}
 			} else
@@ -595,7 +591,7 @@ static error_t vfl_vsvfl_erase_single_block(vfl_device_t *_vfl, uint32_t _vbn, i
 		}
 
 		// Remap the block and calculate its physical number (considering bank address space).
-		blockRemapped = remap_block(vfl, pCE, pBlock, 0);
+		CHAIN_FAIL(remap_block(vfl, pCE, pBlock, &blockRemapped));
 		vfl->blockBuffer[bank] = blockRemapped % vfl->geometry.blocks_per_bank
 			+ (blockRemapped / vfl->geometry.blocks_per_bank) * vfl->geometry.bank_address_space;
 	}
@@ -614,7 +610,7 @@ static error_t vfl_vsvfl_erase_single_block(vfl_device_t *_vfl, uint32_t _vbn, i
 		for (tries = 0; tries < 3; tries++) {
 			uint32_t blockRemapped, bankStart, blockOffset;
 
-			blockRemapped = remap_block(vfl, pCE, pBlock, 0);
+			CHAIN_FAIL(remap_block(vfl, pCE, pBlock, &blockRemapped));
 			bankStart = (blockRemapped / vfl->geometry.blocks_per_bank) * vfl->geometry.bank_address_space;
 			blockOffset = blockRemapped % vfl->geometry.blocks_per_bank;
 
@@ -631,12 +627,12 @@ static error_t vfl_vsvfl_erase_single_block(vfl_device_t *_vfl, uint32_t _vbn, i
 				return EINVAL;
 
 			// Bad block management at erasing should actually be like this (improvised \o/)
-			vsvfl_replace_bad_block(vfl, pCE, bankStart + blockOffset);
 			if(!vfl_check_checksum(vfl, pCE))
-				system_panic("vfl_erase_single_block: failed checksum\r\n");
+				return EIO;
+			CHAIN_FAIL(vsvfl_replace_bad_block(vfl, pCE, pBlock));
 			vfl->contexts[pCE].bad_block_count++;
 			vfl_gen_checksum(vfl, pCE);
-			vsvfl_store_vfl_cxt(vfl, pCE);
+			CHAIN_FAIL(vsvfl_store_vfl_cxt(vfl, pCE));
 		}
 	}
 
@@ -816,21 +812,30 @@ static error_t vfl_vsvfl_open(vfl_device_t *_vfl, nand_device_t *_nand)
 	error_t ret = vfl_vsvfl_setup_geometry(vfl);
 	if(FAILED(ret))
 		return ret;
+	if(!vfl->geometry.num_ce || vfl->geometry.num_ce > ARRAY_SIZE(vfl->bbt) ||
+			!vfl->geometry.blocks_per_ce || !vfl->geometry.blocks_per_bank)
+		return EINVAL;
 
 	bufferPrintf("vsvfl: Opening %p.\r\n", _nand);
 
 	vfl->contexts = malloc(vfl->geometry.num_ce * sizeof(vfl_vsvfl_context_t));
+	if(!vfl->contexts)
+		return ENOMEM;
 	memset(vfl->contexts, 0, vfl->geometry.num_ce * sizeof(vfl_vsvfl_context_t));
 
 	vfl->pageBuffer = (uint32_t*) malloc(vfl->geometry.pages_per_block * sizeof(uint32_t));
 	vfl->chipBuffer = (uint16_t*) malloc(vfl->geometry.pages_per_block * sizeof(uint16_t));
 	vfl->blockBuffer = (uint16_t*) malloc(vfl->geometry.banks_total * sizeof(uint16_t));
 	vfl->stats = malloc(sizeof(VSVFLStats));
+	if(!vfl->pageBuffer || !vfl->chipBuffer || !vfl->blockBuffer || !vfl->stats)
+		return ENOMEM;
 	memset(vfl->stats, 0, sizeof(VSVFLStats));
 
 	uint32_t ce = 0;
 	for(ce = 0; ce < vfl->geometry.num_ce; ce++) {
-		vfl->bbt[ce] = (uint8_t*) malloc(CEIL_DIVIDE(vfl->geometry.blocks_per_ce, 8));
+		vfl->bbt[ce] = malloc(CEIL_DIVIDE(vfl->geometry.blocks_per_ce, 8));
+		if(!vfl->bbt[ce])
+			return ENOMEM;
 
 		bufferPrintf("vsvfl: Checking CE %d.\r\n", ce);
 
@@ -1010,33 +1015,21 @@ static error_t vfl_vsvfl_open(vfl_device_t *_vfl, nand_device_t *_nand)
 
 	bufferPrintf("vsvfl: detected chip vendor 0x%06x\r\n", vendorType);
 
-	// Now, discard the old scfg bad-block table, and set it using the VFL context's reserved block pool map.
-	uint32_t bank, i;
-	uint32_t num_reserved = vfl->contexts[0].reserved_block_pool_start;
-	uint32_t num_non_reserved = vfl->geometry.blocks_per_bank_vfl - num_reserved;
-
+	// Rebuild the bad-block table from each CE's reserved pool map.
 	for(ce = 0; ce < vfl->geometry.num_ce; ce++) {
-		memset(vfl->bbt[ce], 0xFF, CEIL_DIVIDE(vfl->geometry.blocks_per_ce, 8));
-
-		for(bank = 0; bank < banksPerCE; bank++) {
-			for(i = 0; i < num_non_reserved; i++) {
-				uint16_t mapEntry = vfl->contexts[ce].reserved_block_pool_map[bank * num_non_reserved + i];
-				uint32_t pBlock;
-
-				if(mapEntry == 0xFFF0)
-					continue;
-
-				if(mapEntry < vfl->geometry.blocks_per_ce) {
-					pBlock = mapEntry;
-				} else if(mapEntry > 0xFFF0) {
-					CHAIN_FAIL(virtual_block_to_physical_block(vfl, ce + bank * vfl->geometry.num_ce, num_reserved + i, &pBlock));
-				} else {
-					system_panic("vsvfl: bad map table: CE %d, entry %d, value 0x%08x\r\n",
-						ce, bank * num_non_reserved + i, mapEntry);
-				}
-
-				vfl->bbt[ce][pBlock / 8] &= ~(1 << (pBlock % 8));
-			}
+		uint32_t perBank;
+		CHAIN_FAIL(reserved_pool_size(vfl, ce, &perBank));
+		memset(vfl->bbt[ce], 0xff, CEIL_DIVIDE(vfl->geometry.blocks_per_ce, 8));
+		for(uint32_t slot = 0; slot < perBank * banksPerCE; slot++) {
+			uint16_t entry = vfl->contexts[ce].reserved_block_pool_map[slot];
+			if(entry == VSVFL_POOL_FREE)
+				continue;
+			uint32_t block = entry;
+			if(entry > VSVFL_POOL_FREE)
+				CHAIN_FAIL(reserved_pool_block(vfl, ce, slot, perBank, &block));
+			if(block >= vfl->geometry.blocks_per_ce)
+				return EINVAL;
+			vfl_mark_bad_block(vfl->bbt[ce], block);
 		}
 	}
 
@@ -1167,4 +1160,3 @@ vfl_vsvfl_device_t *vfl_vsvfl_device_allocate()
 	vfl_vsvfl_device_init(ret);
 	return ret;
 }
-
