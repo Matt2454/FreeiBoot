@@ -18,6 +18,23 @@ env:
   SCONS_VERSION: "4.8.1"
 
 jobs:
+  runtime-tests:
+    name: Synthetic storage regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install 32-bit host test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib
+
+      - name: Run mocked storage tests
+        run: bash tests/runtime/run.sh
+
   build:
     name: Clean ARM build (${{ matrix.replica }})
     runs-on: ubuntu-24.04
