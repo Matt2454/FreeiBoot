@@ -2,10 +2,11 @@
 
 ## Current milestone
 
-**M2.2 — ARM Startup, MMU and Cache Audit: source-audit deliverables complete; mocked-storage tests and two reproducible ARM builds pass.**
+**M2.3 — Interrupt Controller, Timer and UART Audit: source-audit deliverables complete; tests and reproducible builds pass.**
 Branch: `a4linux/m2-platform-audit`
 M2.1 base: `8acbb07`
 M2.2 base: `526af0e3548126237f701b49f1730cead048a79e`
+M2.3 base: `b19c5ca50c9885f688b998b36138e06cc05d0157`
 Scope: offline source analysis and software-only validation. No hardware interaction, flashing, NAND operations, or legacy Linux handoff.
 
 ## Completed
@@ -37,6 +38,19 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Add `arm-startup.md`, `mmu-cache.md`, and `linux-boot-requirements.md` with source paths, symbols, and commit provenance.
 - [x] Keep the audit documentation-only; no boot behavior, hardware, flashing, or NAND operations.
 
+## M2.3 tasks
+
+- [x] Reconstruct the four-bank source-defined VIC topology, setup, IRQ dispatch, EOI, masking, and FIQ paths.
+- [x] Inventory active, conditional, and definition-only A4 IRQ assignments in `docs/platform/irq-map.csv`.
+- [x] Audit timer/event register definitions, frequency assumptions, clock-gate dependencies, and shared-base conflicts.
+- [x] Audit UART register layout, setup, clocking, RX/TX modes, console route, and board-evidence limits.
+- [x] Add a cautious Linux IRQ/timer/UART driver compatibility matrix and update `docs/platform/mmio-map.csv`.
+- [x] Record exact source symbols, source files, commits, and source-versus-hardware evidence distinctions.
+- [x] Keep the milestone audit-only; no driver or boot behavior changes.
+- [x] Run mocked-storage regression tests and two independent reproducible ARM builds.
+- [x] Validate CSV structure and documentation whitespace.
+- [x] Commit and push the M2.3 documentation as a documentation-only change.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
@@ -47,6 +61,11 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - Cache/MMU/CP15 state is not established as a complete Linux handoff contract. XN semantics, vector selection, required transition barriers, and inherited SCTLR/ACTLR values remain unresolved.
 - `kBootLinux` remains disabled for Apple TV 2G and returns `ENOTSUP`; the generic legacy path uses ATAGs and is not a DT handoff.
 - USB OTG source inventory is now present in `docs/platform/mmio-map.csv`; peripheral behavior and ATV2 board wiring remain hardware-unverified.
+- The VIC identity, bank/source topology, routing, write-one mask semantics, FIQ coverage, and Apple TV 2G IRQ wiring remain unverified. `interrupt_disable()` writes a cleared value to `VICINTENABLE` rather than using `VICINTENCLEAR`; whether this is a runtime defect depends on the unidentified VIC semantics.
+- The source-defined watchdog IRQ `0x33` overlaps the conditional DMA channel-3 IRQ number. Button IRQs and SPI3/4 IRQs are definitions without A4 handler installation.
+- Timer and PMGR/power definitions overlap at `0xBF100000`; the timebase/event timer frequency, event register semantics, IRQ 5 versus IRQ 6 alternative, and timer clock-gate state are unresolved.
+- UART register layout resembles a Samsung-style UART but no exact IP match, UART pinmux, or Apple TV 2G-exposed port is established. UART0 console functionality is source behavior, not proof of an accessible physical console.
+- A4 clock-gate definitions include collisions/inconsistencies: GPIO and SPI1 both name `0x2C`, I2C0 and SDIO both name `0x24`, and I2C setup uses `0x39–0x3B` while I2C headers declare different values.
 - M1.3's documented storage and hardware limitations remain outstanding; mocked regression coverage does not validate media power-loss recovery or physical-device behavior.
 
 ## Validation status
@@ -58,6 +77,9 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | Reproducible ARM build | Pass: two independent builds at `526af0e` matched; ELF 361388 bytes, SHA-256 `2a8180bafb6043d0a52c44a03212bac414ef6ac567b9a6da1408715d94f5eac4`; flat image 300556 bytes, SHA-256 `23b2ae099c0fb43d13ce23328b5e8cbd4bdf67c2065cd6721cd6f27cbcff8616` |
 | ELF structure and symbols | Pass: `scripts/build-atv2g.py` inspected entry, PT_LOADs, sections, symbols, and legacy handoff-symbol absence |
 | MMIO CSV syntax/shape and documentation whitespace | Pass: all 21 records have 8 fields; `git diff --check` clean |
+| M2.3 mocked-storage regression suite | Pass at `b19c5ca`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
+| M2.3 reproducible ARM builds | Pass: two independent builds at `b19c5ca` matched; ELF 361388 bytes, SHA-256 `74ab11e895b71084ffe7e08aa577c8e9472e4f903b1fbc89fa0a321dae9b9457`; flat image 300556 bytes, SHA-256 `53a12f43a7cf6e9c811310dde9653ac3dcf67bcc0373090b986f7018b9b48a41` |
+| M2.3 IRQ CSV shape and documentation whitespace | Pass: IRQ inventory 17 records/10 fields; MMIO inventory 21 records/8 fields; staged `git diff --check` clean |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -69,5 +91,11 @@ environment; this does not change the audit-only scope or imply device testing.
 
 M2.2 source-audit deliverables are complete. No boot behavior was modified.
 Unresolved DMA shutdown, memory ownership, cache/MMU transition, vector, and
-hardware-validation questions are carried forward; do not proceed beyond M2.2
-under the current task.
+hardware-validation questions are carried forward.
+
+## M2.3 disposition
+
+The source-audit documents and inventories are complete. Regression tests,
+two reproducible ARM builds, CSV validation, and staged whitespace checks pass.
+No runtime source was modified. Do not proceed beyond M2.3 under the current
+task.
