@@ -79,6 +79,73 @@ static error_t block_device_sync_raw(block_device_t *_bdev)
 	return _bdev->sync(_bdev);
 }
 
+static error_t setup_lwvm(block_device_t *bdev)
+{
+	const LwVM *table = &bdev->lwvm;
+	const unsigned int partitionCount = table->numPartitions;
+	const unsigned int chunkCount = ARRAY_SIZE(table->chunks);
+	int64_t deviceSize = bdev->size ? bdev->size(bdev) : -1;
+
+	if(!partitionCount || partitionCount > ARRAY_SIZE(table->partitions) || table->mediaSize <= chunkCount ||
+			(deviceSize >= 0 && table->mediaSize > (uint64_t)deviceSize))
+		return EINVAL;
+
+	unsigned int shift = 0;
+	for(uint64_t scaled = (table->mediaSize - 1) / chunkCount; scaled; scaled >>= 1)
+		shift++;
+	if(shift >= 32)
+		return EINVAL;
+
+	for(unsigned int i = 0; i < partitionCount; i++) {
+		const LwVMPartitionRecord *record = &table->partitions[i];
+		if(record->begin > record->end || record->end > table->mediaSize)
+			return EINVAL;
+	}
+
+	uint16_t (*chunks)[ARRAY_SIZE(table->chunks)] = malloc(partitionCount * sizeof(*chunks));
+	if(!chunks)
+		return ENOMEM;
+	memset(chunks, 0xff, partitionCount * sizeof(*chunks));
+	for(unsigned int i = 1; i < chunkCount; i++) {
+		uint16_t entry = table->chunks[i];
+		unsigned int partition = entry >> 12;
+		unsigned int slot = entry & 0x3ff;
+		if(partition >= partitionCount)
+			continue;
+		if(chunks[partition][slot] != 0xffff || ((uint64_t)i << shift) >= table->mediaSize) {
+			free(chunks);
+			return EINVAL;
+		}
+		chunks[partition][slot] = i;
+	}
+
+	bdev->lwvm_chunks = chunks;
+	bdev->lwvm_shift = shift;
+	return SUCCESS;
+}
+
+static error_t seek_lwvm(block_device_handle_t handle, uint64_t offset)
+{
+	block_device_t *bdev = handle->device;
+	if(!bdev->lwvm_chunks || handle->pIdx < 0 || (unsigned int)handle->pIdx >= bdev->lwvm.numPartitions ||
+			offset >= bdev->lwvm.mediaSize)
+		return EINVAL;
+
+	unsigned int shift = bdev->lwvm_shift;
+	uint64_t slot = offset >> shift;
+	if(slot >= ARRAY_SIZE(bdev->lwvm.chunks))
+		return EINVAL;
+	uint16_t chunk = bdev->lwvm_chunks[handle->pIdx][slot];
+	if(chunk == 0xffff)
+		return EINVAL;
+
+	uint64_t mask = (1ULL << shift) - 1;
+	uint64_t physical = ((uint64_t)chunk << shift) + (offset & mask);
+	if(physical >= bdev->lwvm.mediaSize)
+		return EINVAL;
+	return block_device_seek_raw(bdev, seek_begin, physical);
+}
+
 error_t block_device_init(block_device_t *_bdev)
 {
 	memset(&_bdev->mbr, 0, sizeof(MBR));
@@ -91,7 +158,11 @@ error_t block_device_init(block_device_t *_bdev)
 	_bdev->part_mode = partitioning_unknown;
 	_bdev->mbr_records = _bdev->mbr.partitions;
 	_bdev->gpt_records = malloc(sizeof(GPTPartitionRecord)*128);
+	if(!_bdev->gpt_records)
+		return ENOMEM;
 	_bdev->lwvm_records = _bdev->lwvm.partitions;
+	_bdev->lwvm_chunks = NULL;
+	_bdev->lwvm_shift = 0;
 
 	return SUCCESS;
 }
@@ -101,47 +172,37 @@ error_t block_device_setup(block_device_t *_bdev)
 	if(_bdev->setup_done)
 		return 0;
 
-	block_device_prepare(_bdev);
+	error_t ret = block_device_prepare(_bdev);
+	if(FAILED(ret))
+		return ret;
 
-	error_t ret = block_device_seek_raw(_bdev, seek_begin, 0);
+	ret = block_device_seek_raw(_bdev, seek_begin, 0);
 	if(SUCCEEDED(ret))
 	{
 		_bdev->part_mode = partitioning_mbr;
 		ret = block_device_read_raw(_bdev, &_bdev->mbr, sizeof(MBR));
 		if(SUCCEEDED(ret))
 		{
-			if(!memcmp(LwVMType, ((LwVM*)&_bdev->mbr)->type, sizeof(LwVMType))) {
-				if(FAILED(block_device_seek_raw(_bdev, seek_begin, 0)) || FAILED(block_device_read_raw(_bdev, &_bdev->lwvm, sizeof(_bdev->lwvm)))) {
-					bufferPrintf("bdev: detected LwVM partition table but failed to read it.\r\n");
-					return EIO;
+			if(!memcmp(LwVMType, &_bdev->mbr, sizeof(LwVMType))) {
+				if(FAILED(block_device_seek_raw(_bdev, seek_begin, 0)) ||
+						FAILED(block_device_read_raw(_bdev, &_bdev->lwvm, sizeof(_bdev->lwvm))))
+					ret = EIO;
+				else
+					ret = setup_lwvm(_bdev);
+				if(FAILED(ret)) {
+					_bdev->part_mode = partitioning_unknown;
+					block_device_finish(_bdev);
+					return ret;
 				}
-				LwVM_rangeShiftValue = 32 - __builtin_clz((_bdev->lwvm.mediaSize-1) >> 10);
-				LwVM_rangeByteCount = 1 << LwVM_rangeShiftValue;
-				LwVM_numValidChunks = _bdev->lwvm.mediaSize >> LwVM_rangeShiftValue;
-				LwVM_chunks = malloc(_bdev->lwvm.numPartitions*sizeof(uint32_t));
-				memset(LwVM_chunks, 0, _bdev->lwvm.numPartitions*sizeof(uint32_t));
-				int i;
-				for(i = 0; i < _bdev->lwvm.numPartitions; i++)
+				for(unsigned int i = 0; i < _bdev->lwvm.numPartitions; i++)
 				{
-					LwVM_chunks[i] = malloc(0x800);
-					memset(LwVM_chunks[i], 0xFF, 0x800);
-					int j;
-					for (j = 1; j < 0x400; j++) {
-						uint16_t chunk_unk = _bdev->lwvm.chunks[j];
-						if(chunk_unk >> 12 == i) {
-							LwVM_chunks[i][chunk_unk & 0x3ff] = j;
-						}
-					}
 					LwVMPartitionRecord *record = &_bdev->lwvm.partitions[i];
 					char string[sizeof(record->partitionName)/2 + 1];
 					memset(string, 0, sizeof(string));
-					for (j = 0; j < sizeof(string)-1 && record->partitionName[j*2] != 0; j++) {
+					for (unsigned int j = 0; j < sizeof(string)-1 && record->partitionName[j*2] != 0; j++) {
 						string[j] = record->partitionName[j*2];
 					}
-					bufferPrintf("bdev: partition id: %d, name: %s, range: %u - %u\r\n", i, string, (uint32_t)record->begin, (uint32_t)record->end);
-
-					if(i == 8)
-						break;
+					bufferPrintf("bdev: partition id: %u, name: %s, range: %u - %u\r\n", i, string, (uint32_t)record->begin, (uint32_t)record->end);
 				}
 				_bdev->part_mode = partitioning_lwvm;
 				block_device_finish(_bdev);
@@ -265,7 +326,10 @@ error_t block_device_register(block_device_t *_bdev)
 
 	bufferPrintf("bdev: Registered new device, 0x%p.\n", _bdev);
 
-	return block_device_setup(_bdev);
+	error_t ret = block_device_setup(_bdev);
+	if(FAILED(ret))
+		block_device_unregister(_bdev);
+	return ret;
 }
 
 void block_device_unregister(block_device_t *_bdev)
@@ -280,6 +344,12 @@ void block_device_unregister(block_device_t *_bdev)
 		_bdev->list_ptr.prev = NULL;
 		_bdev->list_ptr.next = NULL;
 		LeaveCriticalSection();
+	}
+	if(_bdev->lwvm_chunks) {
+		free(_bdev->lwvm_chunks);
+		_bdev->lwvm_chunks = NULL;
+		_bdev->setup_done = 0;
+		_bdev->part_mode = partitioning_unknown;
 	}
 }
 
@@ -343,6 +413,10 @@ block_device_handle_t block_device_open(block_device_t *_bdev, int _idx)
 		return NULL;
 
 	block_device_handle_t ret = malloc(sizeof(block_device_handle_struct_t));
+	if(!ret) {
+		block_device_finish(_bdev);
+		return NULL;
+	}
 	memset(ret, 0, sizeof(block_device_handle_struct_t));
 
 	ret->pIdx = _idx;
@@ -438,8 +512,7 @@ error_t block_device_seek(block_device_handle_t _handle, seek_mode_t _mode, int6
 				break;
 
 			case partitioning_lwvm:
-				_amt = ((uint64_t)LwVM_chunks[_handle->pIdx][_amt >> LwVM_rangeShiftValue] << LwVM_rangeShiftValue) + (_amt & (LwVM_rangeByteCount - 1));
-				break;
+				return _amt < 0 ? EINVAL : seek_lwvm(_handle, _amt);
 
 			default:
 				break;
@@ -460,10 +533,13 @@ error_t block_device_seek(block_device_handle_t _handle, seek_mode_t _mode, int6
 				_amt += _handle->gpt_record->endLBA * block_size;
 				break;
 
-			case partitioning_lwvm:
-				_amt += _handle->lwvm_record->end;
-				_amt = ((uint64_t)LwVM_chunks[_handle->pIdx][_amt >> LwVM_rangeShiftValue] << LwVM_rangeShiftValue) + (_amt & (LwVM_rangeByteCount - 1));
-				break;
+			case partitioning_lwvm: {
+				uint64_t end = _handle->lwvm_record->end;
+				if((_amt < 0 && (0ULL - (uint64_t)_amt) > end) ||
+						(_amt >= 0 && (uint64_t)_amt > (uint64_t)-1 - end))
+					return EINVAL;
+				return seek_lwvm(_handle, end + (uint64_t)_amt);
+			}
 
 			default:
 				break;
