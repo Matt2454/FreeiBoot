@@ -193,6 +193,12 @@ static void* searchNode(BTree* tree, uint32_t root, BTKey* searchKey, int *exact
 	for(i = 0; i < descriptor->numRecords; i++) {
 		recordOffset = getRecordOffset(i, root, tree);
 		key = READ_KEY(tree, recordOffset, tree->io);
+		if(!key) {
+			if(exact)
+				*exact = FALSE;
+			free(descriptor);
+			return NULL;
+		}
 		recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 
 		res = COMPARE(tree, key, searchKey);
@@ -329,6 +335,12 @@ static uint32_t linearCheck(uint32_t* heightTable, unsigned char* map, BTree* tr
 				for(j = 0; j < descriptor->numRecords; j++) {
 					recordOffset = getRecordOffset(j, node, tree);
 					key = READ_KEY(tree, recordOffset, tree->io);
+					if(!key) {
+						(*errCount)++;
+						free(previousKey);
+						free(descriptor);
+						return count;
+					}
 					if(previousKey != NULL) {
 						if(COMPARE(tree, key, previousKey) < 0) {
 							bufferPrintf("BTREE CONSISTENCY ERROR: Ordering not preserved during linear check for record %d node %d: ", j, node);
@@ -449,10 +461,16 @@ static uint32_t traverseNode(uint32_t nodeNum, BTree* tree, unsigned char* map, 
 
 	heightTable[descriptor->height] = nodeNum;
 	lastrecordDataOffset = 0;
+	*firstKey = NULL;
+	*lastKey = NULL;
  
 	for(i = 0; i < descriptor->numRecords; i++) {
 		recordOffset = getRecordOffset(i, nodeNum, tree);
 		key = READ_KEY(tree, recordOffset, tree->io);
+		if(!key) {
+			(*errCount)++;
+			break;
+		}
 		recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 
 		if((recordDataOffset - (nodeNum * tree->headerRec->nodeSize)) > (tree->headerRec->nodeSize - (sizeof(uint16_t) * (descriptor->numRecords + 1)))) {
@@ -494,11 +512,11 @@ static uint32_t traverseNode(uint32_t nodeNum, BTree* tree, unsigned char* map, 
 			count += traverseNode(getNodeNumberFromPointerRecord(recordDataOffset, tree->io),
 					tree, map, descriptor->height, &retFirstKey, &retLastKey, heightTable, errCount, displayTree);
 
-			if(COMPARE(tree, retFirstKey, key) != 0) {
+			if(!retFirstKey || COMPARE(tree, retFirstKey, key) != 0) {
 				bufferPrintf("BTREE CONSISTENCY ERROR: Index node key does not match first key in record %d node %d\r\n", i, nodeNum);
 				(*errCount)++;
 			}
-			if(COMPARE(tree, retLastKey, key) < 0) {
+			if(!retLastKey || COMPARE(tree, retLastKey, key) < 0) {
 				bufferPrintf("BTREE CONSISTENCY ERROR: Last key is less than the index node key in record %d node %d\r\n", i, nodeNum);
 				(*errCount)++;
 			}
@@ -1060,6 +1078,10 @@ static int doAddRecord(BTree* tree, uint32_t root, BTKey* searchKey, size_t leng
 	for(i = 0; i < descriptor->numRecords; i++) {
 		recordOffset = getRecordOffset(i, root, tree);
 		key = READ_KEY(tree, recordOffset, tree->io);
+		if(!key) {
+			free(descriptor);
+			return FALSE;
+		}
 		recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 
 		res = COMPARE(tree, key, searchKey);
@@ -1147,6 +1169,11 @@ static int addRecord(BTree* tree, uint32_t root, BTKey* searchKey, size_t length
 	for(i = 0; i < descriptor->numRecords; i++) {
 		recordOffset = getRecordOffset(i, root, tree);
 		key = READ_KEY(tree, recordOffset, tree->io);
+		if(!key) {
+			*callAgain = -1;
+			free(descriptor);
+			return 0;
+		}
 		recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 
 		res = COMPARE(tree, key, searchKey);
@@ -1170,15 +1197,18 @@ static int addRecord(BTree* tree, uint32_t root, BTKey* searchKey, size_t length
 		if(freeSpace < (sizeof(searchKey->keyLength) + searchKey->keyLength + length + sizeof(uint16_t))) {
 			newNode = splitNode(root, descriptor, tree);
 			if(i < descriptor->numRecords) {
-				doAddRecord(tree, root, searchKey, length, content);
+				if(!doAddRecord(tree, root, searchKey, length, content))
+					*callAgain = -1;
 			} else {
-				doAddRecord(tree, newNode, searchKey, length, content);
+				if(!doAddRecord(tree, newNode, searchKey, length, content))
+					*callAgain = -1;
 			}
 
 			free(descriptor);
 			return newNode;
 		} else {
-			doAddRecord(tree, root, searchKey, length, content);
+			if(!doAddRecord(tree, root, searchKey, length, content))
+				*callAgain = -1;
 
 			free(descriptor);
 			return 0;
@@ -1191,6 +1221,11 @@ static int addRecord(BTree* tree, uint32_t root, BTKey* searchKey, size_t length
 			}
 
 			key = READ_KEY(tree, (root * tree->headerRec->nodeSize) + 14, tree->io);
+			if(!key) {
+				*callAgain = -1;
+				free(descriptor);
+				return 0;
+			}
 
 			recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 			nodeBigEndian = getNodeNumberFromPointerRecord(recordDataOffset, tree->io);
@@ -1199,6 +1234,11 @@ static int addRecord(BTree* tree, uint32_t root, BTKey* searchKey, size_t length
 
 			free(key);
 			key = READ_KEY(tree, (root * tree->headerRec->nodeSize) + 14, tree->io);
+			if(!key) {
+				*callAgain = -1;
+				free(descriptor);
+				return 0;
+			}
 			recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 
 			if(searchKey->keyLength != key->keyLength) {
@@ -1229,6 +1269,11 @@ static int addRecord(BTree* tree, uint32_t root, BTKey* searchKey, size_t length
 		} else {
 			newNodeBigEndian = newNode;
 			key = READ_KEY(tree, newNode * tree->headerRec->nodeSize + 14, tree->io);
+			if(!key) {
+				*callAgain = -1;
+				free(descriptor);
+				return 0;
+			}
 			FLIPENDIAN(newNodeBigEndian);
 
 			if(freeSpace < (sizeof(key->keyLength) + key->keyLength + sizeof(newNodeBigEndian) + sizeof(uint16_t))) {
@@ -1270,6 +1315,12 @@ static int increaseHeight(BTree* tree, uint32_t newNode) {
 
 	oldRootKey = READ_KEY(tree, (oldRoot * tree->headerRec->nodeSize) + 14, tree->io);
 	newNodeKey = READ_KEY(tree, (newNode * tree->headerRec->nodeSize) + 14, tree->io);
+
+	if(!oldRootKey || !newNodeKey) {
+		free(oldRootKey);
+		free(newNodeKey);
+		return FALSE;
+	}
 
 	newRoot = getNewNode(tree);
 
@@ -1328,9 +1379,8 @@ int addToBTree(BTree* tree, BTKey* searchKey, size_t length, unsigned char* cont
 		do {
 			callAgain = FALSE;
 			newNode = addRecord(tree, tree->headerRec->rootNode, searchKey, length, content, &callAgain);
-			if(newNode != 0) {
-				increaseHeight(tree, newNode);
-			}
+			if(callAgain < 0 || (newNode != 0 && !increaseHeight(tree, newNode)))
+				return FALSE;
 		} while(callAgain);
 	} else {
 		// add the first leaf node
@@ -1403,6 +1453,11 @@ static uint32_t removeRecord(BTree* tree, uint32_t root, BTKey* searchKey, int* 
 	for(i = 0; i < descriptor->numRecords; i++) {
 		recordOffset = getRecordOffset(i, root, tree);
 		key = READ_KEY(tree, recordOffset, tree->io);
+		if(!key) {
+			*callAgain = -1;
+			free(descriptor);
+			return 0;
+		}
 		recordDataOffset = recordOffset + key->keyLength + sizeof(key->keyLength);
 
 		res = COMPARE(tree, key, searchKey);
@@ -1475,6 +1530,11 @@ static uint32_t removeRecord(BTree* tree, uint32_t root, BTKey* searchKey, int* 
 			// we will remove the first item in the child node, so our index has to change
 
 			key = READ_KEY(tree, getRecordOffset(0, nodeToTraverse, tree), tree->io);
+			if(!key) {
+				*callAgain = -1;
+				free(descriptor);
+				return 0;
+			}
 
 			if(searchKey->keyLength != key->keyLength) {
 				if(key->keyLength > searchKey->keyLength && freeSpace < (key->keyLength - searchKey->keyLength)) {
@@ -1506,6 +1566,11 @@ static uint32_t removeRecord(BTree* tree, uint32_t root, BTKey* searchKey, int* 
 	} else {
 		newNodeBigEndian = newNode;
 		key = READ_KEY(tree, newNode * tree->headerRec->nodeSize + 14, tree->io);
+			if(!key) {
+				*callAgain = -1;
+				free(descriptor);
+				return 0;
+			}
 		FLIPENDIAN(newNodeBigEndian);
 
 		if(freeSpace < (sizeof(key->keyLength) + key->keyLength + sizeof(newNodeBigEndian) + sizeof(uint16_t))) {
@@ -1545,9 +1610,8 @@ int removeFromBTree(BTree* tree, BTKey* searchKey) {
 	do {
 		callAgain = FALSE;
 		newNode = removeRecord(tree, tree->headerRec->rootNode, searchKey, &callAgain, &gone);
-		if(newNode != 0) {
-			increaseHeight(tree, newNode);
-		}
+		if(callAgain < 0 || (newNode != 0 && !increaseHeight(tree, newNode)))
+			return FALSE;
 	} while(callAgain);
 
 	return TRUE;

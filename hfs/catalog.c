@@ -197,18 +197,29 @@ static int catalogCompareCS(BTKey* vLeft, BTKey* vRight) {
 static BTKey* catalogKeyRead(off_t offset, io_func* io) {
 	HFSPlusCatalogKey* key;
 	uint16_t i;
+	size_t keyBytes;
 
+	if(offset > (off_t)-1 - sizeof(*key))
+		return NULL;
 	key = (HFSPlusCatalogKey*) malloc(sizeof(HFSPlusCatalogKey));
+	if(!key)
+		return NULL;
+	memset(key, 0, sizeof(*key));
 
 	if(!READ(io, offset, UNICODE_START, key))
-		return NULL;
+		goto invalid;
 
 	FLIPENDIAN(key->keyLength);
 	FLIPENDIAN(key->parentID);
 	FLIPENDIAN(key->nodeName.length);
 
-	if(!READ(io, offset + UNICODE_START, key->nodeName.length * sizeof(uint16_t), ((unsigned char *)key) + UNICODE_START))
-		return NULL;
+	keyBytes = sizeof(key->keyLength) + key->keyLength;
+	if(key->nodeName.length > ARRAY_SIZE(key->nodeName.unicode) ||
+			keyBytes > sizeof(*key) || keyBytes < UNICODE_START + key->nodeName.length * sizeof(uint16_t))
+		goto invalid;
+	if(keyBytes > UNICODE_START && !READ(io, offset + UNICODE_START, keyBytes - UNICODE_START,
+			((unsigned char *)key) + UNICODE_START))
+		goto invalid;
 
 	for(i = 0; i < key->nodeName.length; i++) {
 		FLIPENDIAN(key->nodeName.unicode[i]);
@@ -217,6 +228,10 @@ static BTKey* catalogKeyRead(off_t offset, io_func* io) {
 	}
 
 	return (BTKey*)key;
+
+invalid:
+	free(key);
+	return NULL;
 }
 
 static int catalogKeyWrite(off_t offset, BTKey* toWrite, io_func* io) {
@@ -384,6 +399,11 @@ CatalogRecordList* getFolderContents(HFSCatalogNodeID CNID, Volume* volume) {
 		while(recordNumber < descriptor->numRecords) {
 			recordOffset = getRecordOffset(recordNumber, nodeNumber, tree);
 			currentKey = (HFSPlusCatalogKey*) READ_KEY(tree, recordOffset, tree->io);
+			if(!currentKey) {
+				free(descriptor);
+				releaseCatalogRecordList(list);
+				return NULL;
+			}
 			recordDataOffset = recordOffset + currentKey->keyLength + sizeof(currentKey->keyLength);
 
 			if(currentKey->parentID == CNID) {
@@ -1175,4 +1195,3 @@ BTree* openCatalogTree(io_func* file) {
 
 	return btree;
 }
-
