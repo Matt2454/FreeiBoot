@@ -2,11 +2,12 @@
 
 ## Current milestone
 
-**M2.3 — Interrupt Controller, Timer and UART Audit: source-audit deliverables complete; tests and reproducible builds pass.**
+**M2.4 — Clock, Reset and Power Management Audit: source-audit deliverables complete; tests and reproducible builds pass.**
 Branch: `a4linux/m2-platform-audit`
 M2.1 base: `8acbb07`
 M2.2 base: `526af0e3548126237f701b49f1730cead048a79e`
 M2.3 base: `b19c5ca50c9885f688b998b36138e06cc05d0157`
+M2.4 base: `827f83995c4c48721e8dfd3473590976c508c5f3`
 Scope: offline source analysis and software-only validation. No hardware interaction, flashing, NAND operations, or legacy Linux handoff.
 
 ## Completed
@@ -51,6 +52,19 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Validate CSV structure and documentation whitespace.
 - [x] Commit and push the M2.3 documentation as a documentation-only change.
 
+## M2.4 tasks
+
+- [x] Reconstruct source-defined PLL roots, clock mux/divider outputs, and gate behavior; classify source assumptions separately from hardware facts.
+- [x] Inventory clock-table IDs and ATV2-compiled mux/divider initializer values in `docs/platform/clock-map.csv`.
+- [x] Audit generic A4 power setup, PMU/I2C sequencing, reset paths, and subsystem clock/gate dependencies.
+- [x] Compare source evidence with Linux CCF, reset-controller, regulator, and power-domain concepts.
+- [x] Record source provenance, generic-A4 versus ATV2 evidence, and unresolved frequencies, aliases, pins, gates, rails, and reset semantics.
+- [x] Update `docs/platform/mmio-map.csv` with clock/power and I2C mapping findings.
+- [x] Run all existing mocked-storage regression tests.
+- [x] Run two reproducible ARM builds and compare artifacts.
+- [x] Validate CSV structure, source-commit references, and documentation whitespace.
+- [x] Commit and push the documentation-only M2.4 audit.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
@@ -66,6 +80,11 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - Timer and PMGR/power definitions overlap at `0xBF100000`; the timebase/event timer frequency, event register semantics, IRQ 5 versus IRQ 6 alternative, and timer clock-gate state are unresolved.
 - UART register layout resembles a Samsung-style UART but no exact IP match, UART pinmux, or Apple TV 2G-exposed port is established. UART0 console functionality is source behavior, not proof of an accessible physical console.
 - A4 clock-gate definitions include collisions/inconsistencies: GPIO and SPI1 both name `0x2C`, I2C0 and SDIO both name `0x24`, and I2C setup uses `0x39–0x3B` while I2C headers declare different values.
+- `CLOCK_BASE_HZ` is a source constant of 48 MHz while the fixed clock/timebase entry is 24 MHz; active PLL programming is disabled, so actual ATV2 reference and PLL rates are unknown. The source `FrequencyNand` accessor maps index 33, labelled `LPERF1`.
+- `PMGR0_BASE`, `POWER`, and `TIMER` all name `0xBF100000` with overlapping offsets; active `power_setup()` is a no-op, and the intended shared-window or alias interpretation remains unresolved.
+- PMU source setup uses I2C0, but active `I2CInit[0]` pins (SCL/SDA `0x904/0x903`) conflict with header macros (`0xB02/0xB03`); active I2C gate `0x39` also conflicts with the header's `0x24`. PMU LDO indices have no verified rail names or board consumer mapping.
+- Reset evidence is limited to peripheral-local reset writes, a restricted clock-gate bit-31 pulse, and raw A4 reboot literals at `0xBF102020/24/2C`; no complete A4 Linux reset-controller or power-domain provider exists in the source reviewed.
+- A4 `platform_shutdown()` leaves DMA shutdown and watchdog disable commented out and has no PMU/clock shutdown sequence. Actual power dependencies and safe shutdown ordering remain unknown.
 - M1.3's documented storage and hardware limitations remain outstanding; mocked regression coverage does not validate media power-loss recovery or physical-device behavior.
 
 ## Validation status
@@ -80,6 +99,9 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.3 mocked-storage regression suite | Pass at `b19c5ca`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
 | M2.3 reproducible ARM builds | Pass: two independent builds at `b19c5ca` matched; ELF 361388 bytes, SHA-256 `74ab11e895b71084ffe7e08aa577c8e9472e4f903b1fbc89fa0a321dae9b9457`; flat image 300556 bytes, SHA-256 `53a12f43a7cf6e9c811310dde9653ac3dcf67bcc0373090b986f7018b9b48a41` |
 | M2.3 IRQ CSV shape and documentation whitespace | Pass: IRQ inventory 17 records/10 fields; MMIO inventory 21 records/8 fields; staged `git diff --check` clean |
+| M2.4 mocked-storage regression suite | Pass at `827f839`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
+| M2.4 reproducible ARM builds | Pass: two independent builds from base `827f839` matched; ELF 361388 bytes, SHA-256 `72f196225a9a23f978cad430246035a8d09ca90ed4eb9579a58e8d6c036ee42a`; flat image 300556 bytes, SHA-256 `221e9a71458eb18e975b19681da6f194a8e0d63d2be351d757a8a02d0dba84d2` |
+| M2.4 clock/MMIO CSV shape, source provenance, and documentation whitespace | Pass: clock inventory 83 records/14 fields; MMIO inventory 21 records/8 fields; IRQ inventory 17 records/10 fields; source commit IDs exist; 50 derived clock rows match source initializer fields; `git diff --check` clean |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -97,5 +119,11 @@ hardware-validation questions are carried forward.
 
 The source-audit documents and inventories are complete. Regression tests,
 two reproducible ARM builds, CSV validation, and staged whitespace checks pass.
-No runtime source was modified. Do not proceed beyond M2.3 under the current
-task.
+No runtime source was modified. These findings are carried forward into M2.4.
+
+## M2.4 disposition
+
+The clock and power-management audit documents and inventories are complete.
+Regression tests, two reproducible ARM builds, source-to-CSV validation, and
+whitespace checks pass. No runtime source was modified. The documentation-only
+commit and push complete this milestone; stop after M2.4.
