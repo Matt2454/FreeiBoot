@@ -12,9 +12,10 @@ if platform.system() == 'Linux':
 if platform.system() == 'Darwin':
 	libs += ["mac-x86/libxpwn.a", "mac-x86/libcommon.a"]
 
-henv.Append(CFLAGS=['-Wno-error=implicit-function-declaration'])
-henv.Append(LINKFLAGS=['-no-pie'])
-mk8900image = henv.Program('mk8900image', ['mk8900image.c'] + libs, LIBPATH='/usr/X11/lib', LIBS=['m', 'dl', 'png', 'crypto', 'z'])
+image_env = henv.Clone()
+image_env.Append(CFLAGS=['-Wno-error=implicit-function-declaration'])
+image_env.Append(LINKFLAGS=['-no-pie'])
+mk8900image = image_env.Program('mk8900image', ['mk8900image.c'] + libs, LIBPATH='/usr/X11/lib', LIBS=['m', 'dl', 'png', 'crypto', 'z'])
 
 def generate_actions(source, target, env, for_sig=False, **kw):
 	Depends(target, mk8900image)
