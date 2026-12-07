@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**M2.9 — Independent Review Remediation: implementation and verification in progress.**
+**M2.9 — Independent Review Remediation: implementation and local verification complete; CI pending.**
 Branch: `a4linux/m2.9-independent-review-remediation`
 M2.9 base: `15ea3dc7bc8a8c2f78c02a42020d24b7a6f7965b`
 M2.8 base: `9e6637ae4eccf81a8bd9d0f4c14f38e11795d6e3`
@@ -134,8 +134,8 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Document unresolved firmware-runtime findings and their future resolution gates.
 - [x] Record pinned CI dependencies as a mandatory M3.1 acceptance requirement.
 - [x] Update roadmap and progress tracker; retain conditional software-only M3 scope and do not begin M3.
-- [ ] Run all layout, artifact, and mocked-storage tests; verify two independent ARM builds and final GitHub Actions.
-- [ ] Commit remediation changes separately, push the branch, and verify CI on the final commit.
+- [x] Run all layout, artifact, and mocked-storage tests and two independent ARM builds; verify ARM32 identity on both outputs.
+- [ ] Push the remediation branch and verify GitHub Actions on the final commit.
 - [x] Preserve scope: no firmware runtime changes, boot handoff, physical hardware, or storage operations.
 
 ## Outstanding platform findings
@@ -198,9 +198,12 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.8 reproducible ARM builds | Pass: two independent clean builds from `8d9f887` matched byte-for-byte; ELF 361388 bytes, SHA-256 `cf5cb40b65b190de36992e9b88c67916fcc3c03fb5b39a22ef666f9a61f6f65b`; flat image 300556 bytes, SHA-256 `fc6661eaeea0ca364f1303b7bc91f70e6a25e96a28b9d009c2cad086c0fb3b69` |
 | M2.8 review documentation, roadmap, and whitespace | Pass: review/provenance tables, local Markdown links, and `git diff --check` |
 | M2.8 GitHub Actions | Pass: [run 47797256148](https://github.com/Matt2454/FreeiBoot/actions/runs/47797256148) on `accf09b`; layout tests, mocked-storage regressions, two clean ARM builds, and artifact checksum comparison all succeeded |
-| M2.9 layout validator tests | Pass locally so far: 16 focused tests, including malformed JSON, duplicate keys, invalid encodings, oversized JSON integers, and invalid numeric values |
-| M2.9 ARM32 artifact identity tests | Pass locally so far: 4 synthetic fixture tests for valid and invalid ELF identity, malformed headers, and machine-readable CLI output |
-| M2.9 mocked-storage regressions, clean ARM builds, and CI | Pending |
+| M2.9 layout validator tests | Pass at `1b973db`: all 16 focused tests, including malformed JSON, duplicate keys, invalid encodings, oversized JSON integers, and invalid numeric values |
+| M2.9 ARM32 artifact identity tests | Pass at `1b973db`: all 4 synthetic fixture tests; both built ELF replicas independently identified as ELF32 little-endian ARM EABI5 |
+| M2.9 mocked-storage regressions | Pass at `1b973db`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
+| M2.9 reproducible ARM builds | Pass: two independent clean builds from `1b973db` matched; ELF 361388 bytes, SHA-256 `d2fdac48488bb4f526904ad33267471c35b54534b8b7ea3bc94048031af31de9`; flat image 300556 bytes, SHA-256 `7ac2522b78c842bcf3c3eff190cd0c877fd2fd8021102c96bc09d5e017cf8dbd` |
+| M2.9 documentation, links, and whitespace | Pass locally: updated roadmap, M3.1 dependency gates, runtime findings, local Markdown links, and `git diff --check` |
+| M2.9 GitHub Actions | Pending push |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -270,7 +273,8 @@ assumptions. M2.8 is complete; do not begin M3 implementation under this task.
 
 The strict-input validator changes, synthetic ARM32 artifact identity checker,
 firmware-runtime findings register, M3.1 CI dependency-pinning requirement,
-roadmap updates, and expanded CI integration are in progress. Initial focused
-layout and artifact identity tests pass. Full mocked-storage regression,
-independent ARM build, push, and final CI verification remain pending. M3
-implementation remains out of scope.
+roadmap updates, and expanded CI integration are complete. All 16 layout
+tests, four artifact tests, five mocked-storage suites, and two independent
+ARM builds pass; both ELF artifacts pass the independent identity checker.
+Pushing the branch and final CI verification remain pending. M3 implementation
+remains out of scope.
