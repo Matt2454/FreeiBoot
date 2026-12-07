@@ -33,6 +33,18 @@ jobs:
       - name: Validate the synthetic example
         run: python3 scripts/validate-memory-layout.py tests/layout/fixtures/valid-synthetic.json
 
+  artifact-identity-tests:
+    name: Synthetic ARM32 artifact identity tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Run synthetic artifact identity tests
+        run: python3 -m unittest discover -s tests/artifacts -v
+
   runtime-tests:
     name: Synthetic storage regression tests
     runs-on: ubuntu-24.04
@@ -86,6 +98,9 @@ jobs:
 
       - name: Build and inspect Apple TV 2G
         run: python scripts/build-atv2g.py --output "$RUNNER_TEMP/freeiboot"
+
+      - name: Check ARM32 artifact identity
+        run: python3 scripts/check-arm32-artifact.py "$RUNNER_TEMP/freeiboot/artifacts/atv_2g_openiboot"
 
       - name: Upload firmware and manifest
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
