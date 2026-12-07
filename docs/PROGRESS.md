@@ -2,8 +2,9 @@
 
 ## Current milestone
 
-**M2.9 — Independent Review Remediation: implementation and CI verification complete.**
-Branch: `a4linux/m2.9-independent-review-remediation`
+**M3.1 — Kernel Source and Toolchain Provenance: local validation complete; CI pending.**
+Branch: `a4linux/m3.1-kernel-source-toolchain`
+M3.1 base: `5964d80ce221d151f57e1c9e4b52439f67febbab`
 M2.9 base: `15ea3dc7bc8a8c2f78c02a42020d24b7a6f7965b`
 M2.8 base: `9e6637ae4eccf81a8bd9d0f4c14f38e11795d6e3`
 M2.8 review/validator commit: `8d9f8872577bf7671984eeb048250882ba181b31`
@@ -137,6 +138,27 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Run all layout, artifact, and mocked-storage tests and two independent ARM builds; verify ARM32 identity on both outputs.
 - [x] Push the remediation branch and verify GitHub Actions on the remediation commit.
 - [x] Preserve scope: no firmware runtime changes, boot handoff, physical hardware, or storage operations.
+
+## M3.1 tasks
+
+- [x] Re-evaluate the Linux 6.18 LTS recommendation against kernel.org's active release information; pin stable tag `v6.18.67` and peeled commit `18432203ad73e7a43af5a25973d8c8f0746a8121`.
+- [x] Verify the Linux source archive SHA-256 against kernel.org's list and verify the detached OpenPGP signature with the published Greg Kroah-Hartman fingerprint.
+- [x] Identify the Arm GNU 14.2.rel1 Linux-target `arm-none-linux-gnueabihf` and existing bare-metal `arm-none-eabi` toolchains with exact release metadata commits and archive checksums.
+- [x] Pin SCons 4.8.1 by wheel hash; retain Python 3.14.4 and full-commit GitHub Actions pins.
+- [x] Add a machine-readable provenance manifest, offline dependency verifier, and synthetic host-side regression tests.
+- [x] Pin workflow-installed Ubuntu packages to dated `noble` snapshot `20261207T000000Z`; record the remaining mutable hosted-runner image limitation.
+- [x] Document upstream evidence, verification procedures, Linux/FreeiBoot/toolchain licenses, redistribution constraints, and no-hardware/no-kernel-build boundaries.
+- [x] Run new and existing regression tests, mocked-storage suites, and two independent reproducible ARM builds; record results.
+- [ ] Push the M3.1 branch and verify GitHub Actions.
+
+M3.1 local validation: 16 layout tests, 4 ARM32 identity tests, 10 dependency
+verification tests, and all 5 mocked-storage suites pass. Two independent
+compile-only ARM builds from `5964d80ce221d151f57e1c9e4b52439f67febbab`
+matched: ELF SHA-256
+`3226532ecca65e340340ecdbdc6551e21be28d9b02ab4387cbe69f51e1b2aa03`;
+flat-image SHA-256
+`fe23220d8c02d0dafb222ad786877d94a4750ff4256962c0a03c522b1f0d2fdc`.
+The artifacts were built and inspected, never executed.
 
 ## Outstanding platform findings
 

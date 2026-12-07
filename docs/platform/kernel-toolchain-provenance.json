@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-12-07",
+  "kernel": {
+    "version": "6.18.67",
+    "lts_series": "6.18.y",
+    "projected_eol": "2028-12",
+    "recommendation": "Use this exact stable release as the host-side software-preparation baseline; re-evaluate the LTS series and advance the stable pin before future kernel builds.",
+    "git_repository": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+    "tag": "v6.18.67",
+    "tag_object": "3d3634ad614a2264fa413e9b361fc997164a3a19",
+    "commit": "18432203ad73e7a43af5a25973d8c8f0746a8121",
+    "archive_artifact": "linux-6.18.67-source",
+    "signature": {
+      "url": "https://www.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.sign",
+      "format": "OpenPGP detached signature over the uncompressed tar stream",
+      "signer": "Greg Kroah-Hartman <gregkh@kernel.org>",
+      "primary_key_fingerprint": "647F28654894E3BD457199BE38DBBDC86092693E",
+      "key_source": "kernel.org WKD; fingerprint independently matched to kernel.org/signature.html"
+    },
+    "license": {
+      "baseline": "GPL-2.0-only",
+      "qualification": "The kernel tree contains per-file SPDX identifiers, exceptions, and other license terms; review the exact files used.",
+      "source": "COPYING and per-file SPDX headers in the pinned source archive"
+    }
+  },
+  "artifacts": [
+    {
+      "id": "linux-6.18.67-source",
+      "filename": "linux-6.18.67.tar.xz",
+      "url": "https://www.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz",
+      "sha256": "5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c",
+      "sha256_source": "kernel.org sha256sums.asc, verified against the archive and complemented by the detached release signature"
+    },
+    {
+      "id": "arm-linux-cross",
+      "filename": "arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz",
+      "url": "https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/14.2.rel1/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz",
+      "sha256": "32301a5a33aab47810837cdab848a5a513ca22804d3168d3ada5833828b07912",
+      "sha256_source": "Arm GNU Toolchain 14.2.rel1 release README .sha256asc sidecar; checksum independently matched to the downloaded archive"
+    },
+    {
+      "id": "arm-none-eabi",
+      "filename": "arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz",
+      "url": "https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/14.2.rel1/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz",
+      "sha256": "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823",
+      "sha256_source": "Arm GNU Toolchain 14.2.rel1 release README .sha256asc sidecar; matches the existing reproducible firmware-build pin"
+    },
+    {
+      "id": "scons-wheel",
+      "filename": "SCons-4.8.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b8/a7/823091100c88d7d992c8c608d82a88ed59e227d13f8ccb33ea7a96d43d51/SCons-4.8.1-py3-none-any.whl",
+      "sha256": "a4c3b434330e2d7d975002fd6783284ba348bf394db94c8f83fdc5bf69cdb8d7",
+      "sha256_source": "PyPI SCons 4.8.1 JSON release metadata; verified against the named wheel"
+    }
+  ],
+  "toolchains": [
+    {
+      "artifact": "arm-linux-cross",
+      "release": "14.2.rel1",
+      "host": "x86_64-linux",
+      "target": "arm-none-linux-gnueabihf",
+      "compiler_prefix": "arm-none-linux-gnueabihf-",
+      "gcc_version": "14.2.1",
+      "release_metadata_repository": "https://gitlab.arm.com/tooling/gnu-toolchains-for-arm.git",
+      "release_metadata_ref": "releases/14.2.rel1",
+      "release_metadata_commit": "ae6adf750d347d0233418fba02bed493ddf4b31a",
+      "checksum_url": "https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/14.2.rel1/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz.sha256asc",
+      "license": "Mixed component licenses; inspect the archive's license.txt and source-specific notices. Do not treat the toolchain as having one blanket license."
+    },
+    {
+      "artifact": "arm-none-eabi",
+      "release": "14.2.rel1",
+      "host": "x86_64-linux",
+      "target": "arm-none-eabi",
+      "compiler_prefix": "arm-none-eabi-",
+      "gcc_version": "14.2.1",
+      "release_metadata_repository": "https://gitlab.arm.com/tooling/gnu-toolchains-for-arm.git",
+      "release_metadata_ref": "releases/14.2.rel1",
+      "release_metadata_commit": "ae6adf750d347d0233418fba02bed493ddf4b31a",
+      "checksum_url": "https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/14.2.rel1/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz.sha256asc",
+      "license": "Mixed component licenses; inspect the archive's license.txt and source-specific notices. Do not treat the toolchain as having one blanket license."
+    }
+  ],
+  "python_build_tool": {
+    "distribution": "SCons",
+    "version": "4.8.1",
+    "artifact": "scons-wheel",
+    "license": "MIT"
+  },
+  "python_runtime": {
+    "version": "3.14.4",
+    "provisioner": "actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405",
+    "integrity": "Exact patch version; setup-python validates the downloaded runtime using its Python version manifest."
+  },
+  "github_actions": [
+    {
+      "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+      "release": "v6.0.2"
+    },
+    {
+      "uses": "actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405",
+      "release": "v6.2.0"
+    },
+    {
+      "uses": "actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+      "release": "v6.0.0"
+    },
+    {
+      "uses": "actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131",
+      "release": "v7.0.0"
+    }
+  ],
+  "ci_host": {
+    "runner_label": "ubuntu-24.04",
+    "runner_image_note": "GitHub-hosted runner labels do not identify an immutable VM image. The label is retained for compatibility; the actual runner image and preinstalled tools remain an external mutable input.",
+    "apt_snapshot_timestamp": "20261207T000000Z",
+    "apt_snapshot_uri": "https://snapshot.ubuntu.com/ubuntu/20261207T000000Z/",
+    "apt_archive_key_fingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+    "apt_suites": [
+      "noble",
+      "noble-updates",
+      "noble-backports",
+      "noble-security"
+    ],
+    "installed_package_groups": {
+      "runtime-tests": [
+        "gcc-multilib"
+      ],
+      "firmware-build": [
+        "build-essential",
+        "libpng-dev",
+        "libssl-dev",
+        "zlib1g-dev"
+      ]
+    },
+    "integrity": "APT Release metadata is fetched from the immutable dated Ubuntu snapshot and validated with the Ubuntu archive keyring present on the runner. The runner image itself is not immutable."
+  }
+}

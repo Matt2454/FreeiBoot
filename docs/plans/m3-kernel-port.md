@@ -18,6 +18,14 @@ M3 may start only after the M2.8 review and M2.9 remediation CI checks are
 green. M3.1 must pin CI dependencies before kernel build work. Its output is
 evidence of a reproducible software build only, not ATV2 compatibility.
 
+M3.1's source, toolchain, license, checksum, and CI pins are documented in
+[`../platform/kernel-toolchain-provenance.md`](../platform/kernel-toolchain-provenance.md)
+and
+[`../platform/kernel-toolchain-provenance.json`](../platform/kernel-toolchain-provenance.json).
+The GitHub-hosted `ubuntu-24.04` runner image remains mutable even though
+workflow-installed Ubuntu packages use an immutable dated snapshot; do not
+describe this workflow as fully hermetic.
+
 ## Dependency graph
 
 ```mermaid
@@ -41,7 +49,7 @@ M3.6 needs the resulting metadata; M3.7 depends on the full testable pipeline.
 
 | Task | Depends on | Bounded work | Measurable acceptance |
 | --- | --- | --- | --- |
-| M3.1 Pin source, toolchain, and CI dependencies | M2.8/M2.9 gate | Record the exact Linux stable commit, source archive checksum, supported host packages, ARM cross-compiler version/hash, and licenses for any imported artifacts. Pin every CI dependency: GitHub Actions by full commit SHA, language/build tools by exact version, toolchain archives by version and checksum, and host packages by exact version or immutable image. Re-check the LTS recommendation at execution time. | A checked-in manifest identifies immutable commit/hash/version values; CI rejects floating action tags, unversioned tool downloads, and unpinned package references; a clean host can verify source/toolchain checksums before compilation; license/provenance entries cover every reused file. No kernel source is vendored without an explicit decision. |
+| M3.1 Pin source, toolchain, and CI dependencies | M2.8/M2.9 gate | Re-evaluate the LTS recommendation; record exact stable commit/tag, archive digest/signature, Linux-target ARM32 and existing bare-metal toolchain identities, host package source, Python/SCons pins, CI action SHAs, and licenses. Use an immutable dated signed Ubuntu package snapshot; install Python build tools from hash-locked wheels. | The checked-in manifest and offline verifier reject missing digests, floating/mismatched Actions, runner/snapshot drift, and SCons lock drift. Source/toolchain archives can be checked before compilation; the Linux archive signature and signing-key fingerprint are verified. No kernel source is vendored. Any mutable hosted-runner image limitation is explicit and is not described as hermetic reproducibility. |
 | M3.2 Minimal ARM32 kernel configuration | M3.1 | Configure an ARMv7/Cortex-A8-capable Linux ARM32 build for software compilation. Do not add an ATV2 machine, RAM value, MMIO node, interrupt controller, timer, UART, or peripheral compatible without resolved evidence. | `ARCH=arm` configuration succeeds; kernel image builds reproducibly; config diff contains no guessed ATV2 hardware properties; build logs and artifact hashes are recorded. |
 | M3.3 Validation-only DTB | M3.1 | Build a minimal test DT source for toolchain/schema validation only. It must not describe a usable Apple TV 2G board or claim hardware ranges, interrupt cells, clocks, pins, or compatible strings. | `dtc`/kernel DT checks pass; tree is labelled synthetic/test-only; no `memory` node or hardware peripheral node can be mistaken for an ATV2 configuration; artifact is not wired to the firmware handoff. |
 | M3.4 Deterministic in-memory initramfs | M3.1 | Produce a small, deterministic cpio archive for build and packaging checks only. Include only explicitly licensed software; no persistent-storage, NAND, VFL, YAFTL, updater, or installer path. | Archive ordering, metadata, ownership, and timestamps are normalized; manifest/hash repeat across clean builds; content inspection proves there are no storage-write tools or device-specific boot scripts. |

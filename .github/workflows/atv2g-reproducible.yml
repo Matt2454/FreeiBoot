@@ -14,10 +14,25 @@ permissions:
 
 env:
   ARM_RELEASE: "14.2.rel1"
-  ARM_ARCHIVE_SHA256: "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823"
-  SCONS_VERSION: "4.8.1"
+  APT_SNAPSHOT_URI: "https://snapshot.ubuntu.com/ubuntu/20261207T000000Z/"
+  APT_ARCHIVE_KEY_FINGERPRINT: "F6ECB3762474EDA9D21B7022871920D1991BC93C"
 
 jobs:
+  dependency-tests:
+    name: Build dependency provenance checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify the dependency manifest
+        run: python3 scripts/verify-build-dependencies.py
+
+      - name: Run dependency verification tests
+        run: python3 -m unittest discover -s tests/dependencies -v
+
   layout-tests:
     name: Synthetic memory-layout validator tests
     runs-on: ubuntu-24.04
@@ -56,8 +71,21 @@ jobs:
 
       - name: Install 32-bit host test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-multilib
+          cat > "$RUNNER_TEMP/ubuntu-snapshot.list" <<EOF
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
+          EOF
+          cat > "$RUNNER_TEMP/apt.conf" <<EOF
+          Dir::Etc::sourcelist "$RUNNER_TEMP/ubuntu-snapshot.list";
+          Dir::Etc::sourceparts "-";
+          Acquire::Check-Valid-Until "false";
+          EOF
+          fingerprints=$(gpg --batch --show-keys --with-colons --fingerprint /usr/share/keyrings/ubuntu-archive-keyring.gpg | awk -F: '$1 == "fpr" { print $10 }')
+          grep -Fx "$APT_ARCHIVE_KEY_FINGERPRINT" <<< "$fingerprints"
+          sudo apt-get -c "$RUNNER_TEMP/apt.conf" update
+          sudo apt-get -c "$RUNNER_TEMP/apt.conf" install -y --no-install-recommends gcc-multilib
 
       - name: Run mocked storage tests
         run: bash tests/runtime/run.sh
@@ -81,9 +109,27 @@ jobs:
 
       - name: Install Linux host dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential libpng-dev libssl-dev zlib1g-dev
-          python -m pip install --only-binary=:all: "SCons==$SCONS_VERSION"
+          cat > "$RUNNER_TEMP/ubuntu-snapshot.list" <<EOF
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
+          EOF
+          cat > "$RUNNER_TEMP/apt.conf" <<EOF
+          Dir::Etc::sourcelist "$RUNNER_TEMP/ubuntu-snapshot.list";
+          Dir::Etc::sourceparts "-";
+          Acquire::Check-Valid-Until "false";
+          EOF
+          fingerprints=$(gpg --batch --show-keys --with-colons --fingerprint /usr/share/keyrings/ubuntu-archive-keyring.gpg | awk -F: '$1 == "fpr" { print $10 }')
+          grep -Fx "$APT_ARCHIVE_KEY_FINGERPRINT" <<< "$fingerprints"
+          sudo apt-get -c "$RUNNER_TEMP/apt.conf" update
+          sudo apt-get -c "$RUNNER_TEMP/apt.conf" install -y --no-install-recommends build-essential libpng-dev libssl-dev zlib1g-dev
+          mkdir -p "$RUNNER_TEMP/scons"
+          python -m pip download --only-binary=:all: --no-deps --require-hashes \
+            --dest "$RUNNER_TEMP/scons" -r requirements/build-tools.txt
+          wheel="$RUNNER_TEMP/scons/SCons-4.8.1-py3-none-any.whl"
+          python3 scripts/verify-build-dependencies.py --artifact "scons-wheel=$wheel"
+          python -m pip install --no-index --no-deps "$wheel"
 
       - name: Install the pinned Arm GNU toolchain
         shell: bash
@@ -91,8 +137,8 @@ jobs:
           name="arm-gnu-toolchain-$ARM_RELEASE-x86_64-arm-none-eabi"
           archive="$RUNNER_TEMP/$name.tar.xz"
           curl --fail --location --retry 3 --output "$archive" \
-            "https://developer.arm.com/-/media/Files/downloads/gnu/$ARM_RELEASE/binrel/$name.tar.xz"
-          printf '%s  %s\n' "$ARM_ARCHIVE_SHA256" "$archive" | sha256sum --strict --check
+            "https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/$ARM_RELEASE/$name.tar.xz"
+          python3 scripts/verify-build-dependencies.py --artifact "arm-none-eabi=$archive"
           tar -xJf "$archive" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
 
