@@ -50,7 +50,7 @@ The root object has these fields:
 | `schema_version` | Integer `1`. |
 | `profile` | Must be `synthetic`; hardware profiles are rejected. |
 | `address_bits` | `32` or `64`; sets the exclusive end limit for physical and virtual ranges. |
-| `regions` | Array of named `physical` or `virtual` regions. Each has `start`, non-zero `size`, `kind` (`memory` or `window`), power-of-two `alignment`, and `evidence: "synthetic"`. |
+| `regions` | Array of named `physical` or `virtual` regions. At least one valid `memory` region is required. Each has `start`, non-zero `size`, `kind` (`memory` or `window`), power-of-two `alignment`, and `evidence: "synthetic"`. |
 | `reservations` | Array of named, non-zero ranges. Each has a `space`, `start`, `size`, `within` parent-region name, power-of-two `alignment`, and `evidence: "synthetic"`. |
 | `elf_images` | Array of synthetic ELF metadata. Each image either references a local ELF `path`, or embeds `file_size` and `segments`; each has `evidence: "synthetic"`. |
 | `assumptions` | Optional array of `{ "name": "...", "status": "synthetic" }`; every other status is rejected. |

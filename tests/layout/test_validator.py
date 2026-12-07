@@ -112,6 +112,26 @@ class LayoutValidatorTests(unittest.TestCase):
                 self.assertFalse(report["valid"])
                 self.assertIn(code, self.codes(report))
 
+    def test_empty_or_window_only_layout_is_not_accepted_as_memory(self):
+        config = valid_config()
+        config["regions"] = []
+        config["reservations"] = []
+        config["elf_images"] = []
+        self.assertIn("missing_memory_region", self.codes(VALIDATOR.validate_config(config)))
+
+        config["regions"] = [
+            {
+                "name": "synthetic-window",
+                "space": "physical",
+                "start": "0x20000000",
+                "size": "0x1000",
+                "kind": "window",
+                "alignment": "0x1000",
+                "evidence": "synthetic",
+            }
+        ]
+        self.assertIn("missing_memory_region", self.codes(VALIDATOR.validate_config(config)))
+
     def test_non_synthetic_profile_and_evidence_cannot_be_overridden(self):
         config = valid_config()
         config["profile"] = "hardware"
@@ -171,6 +191,17 @@ class LayoutValidatorTests(unittest.TestCase):
         )
         self.assertIn("overlap", self.codes(VALIDATOR.validate_config(config)))
 
+    def test_half_open_address_limit_is_valid_but_one_byte_past_is_not(self):
+        config = valid_config()
+        config["regions"][0]["start"] = "0xFFFFF000"
+        config["regions"][0]["size"] = "0x1000"
+        config["reservations"] = []
+        config["elf_images"] = []
+        self.assertTrue(VALIDATOR.validate_config(config)["valid"])
+
+        config["regions"][0]["size"] = "0x1001"
+        self.assertIn("integer_overflow", self.codes(VALIDATOR.validate_config(config)))
+
     def test_segment_bounds_reservations_overlaps_and_alignment_are_checked(self):
         config = valid_config()
         config["elf_images"][0]["segments"][0]["physical_address"] = "0x100FF000"
@@ -205,6 +236,10 @@ class LayoutValidatorTests(unittest.TestCase):
         self.assertIn("integer_overflow", self.codes(VALIDATOR.validate_config(config)))
 
         config = valid_config()
+        config["elf_images"][0]["segments"][0]["file_offset"] = "0x10000000000000000"
+        self.assertIn("integer_overflow", self.codes(VALIDATOR.validate_config(config)))
+
+        config = valid_config()
         config["elf_images"][0]["segments"][0]["file_size"] = "0x3001"
         self.assertIn("invalid_segment_size", self.codes(VALIDATOR.validate_config(config)))
 
@@ -234,6 +269,15 @@ class LayoutValidatorTests(unittest.TestCase):
             path.write_bytes(b"not an ELF")
             config = valid_config()
             config["elf_images"] = [{"name": "bad", "evidence": "synthetic", "path": path.name}]
+            report = VALIDATOR.validate_config(config, directory)
+            self.assertIn("elf_input_error", self.codes(report))
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "truncated.elf"
+            synthetic_elf(path)
+            path.write_bytes(path.read_bytes()[:60])
+            config = valid_config()
+            config["elf_images"] = [{"name": "truncated", "evidence": "synthetic", "path": path.name}]
             report = VALIDATOR.validate_config(config, directory)
             self.assertIn("elf_input_error", self.codes(report))
 

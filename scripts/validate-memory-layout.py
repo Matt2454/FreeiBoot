@@ -329,6 +329,14 @@ def validate_config(config, base_dir=None):
                 }
             )
 
+    if not any(region["kind"] == "memory" for region in regions):
+        add_error(
+            errors,
+            "missing_memory_region",
+            "$.regions",
+            "A layout must declare at least one valid memory region.",
+        )
+
     for index, first in enumerate(regions):
         for second in regions[index + 1 :]:
             if first["space"] == second["space"] and overlaps(

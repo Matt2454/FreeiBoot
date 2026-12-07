@@ -1,0 +1,65 @@
+# M3 — Dependency-based kernel preparation plan
+
+## Scope and non-goals
+
+This is a plan only; M3 implementation does not begin in M2.8. The proposed
+work is host-side and non-deployable: pin a Linux source revision, build an
+ARM32 kernel, build a validation-only empty/synthetic DTB and an in-memory
+initramfs, and run static layout tests. It must not create an Apple TV 2G
+hardware memory map, claim a peripheral compatible, boot on hardware, or alter
+the existing firmware path.
+
+Keep the `CONFIG_ATV_2G` Linux handoff disabled (`ENOTSUP`). Do not execute
+FreeiBoot firmware during M3: its normal module initialization includes
+`h2fmi_init`, which can reset H2FMI and read NAND chip IDs. Do not access
+physical hardware, flash, write NAND, or use storage from the initial payload.
+
+M3 may start only after the M2.8 review and its CI checks are green. Its output
+is evidence of a reproducible software build only, not ATV2 compatibility.
+
+## Dependency graph
+
+```mermaid
+flowchart TD
+    M28["M2.8 review + CI green"] --> PIN["M3.1 Pin Linux revision, toolchain, and licenses"]
+    PIN --> CFG["M3.2 Create minimal ARM32 kernel configuration"]
+    PIN --> DT["M3.3 Build validation-only synthetic DTB"]
+    PIN --> INIT["M3.4 Build deterministic in-memory initramfs"]
+    CFG --> BUILD["M3.5 Reproducible kernel/DTB/initramfs build"]
+    DT --> BUILD
+    INIT --> BUILD
+    BUILD --> LAYOUT["M3.6 Validate payload metadata with synthetic ranges"]
+    LAYOUT --> CI["M3.7 CI artifact/provenance checks"]
+    CI --> GATE["M3 exit gate: software-prep only; no boot authorization"]
+```
+
+M3.2–M3.4 are independent after M3.1. M3.5 depends on all three outputs;
+M3.6 needs the resulting metadata; M3.7 depends on the full testable pipeline.
+
+## Atomic tasks and acceptance criteria
+
+| Task | Depends on | Bounded work | Measurable acceptance |
+| --- | --- | --- | --- |
+| M3.1 Pin source and toolchain | M2.8 gate | Record the exact Linux stable commit, source archive checksum, supported host packages, ARM cross-compiler version/hash, and licenses for any imported artifacts. Re-check the LTS recommendation at execution time. | A checked-in manifest identifies immutable commit/hash values; a clean host can verify source/toolchain checksums before compilation; license/provenance entries cover every reused file. No kernel source is vendored without an explicit decision. |
+| M3.2 Minimal ARM32 kernel configuration | M3.1 | Configure an ARMv7/Cortex-A8-capable Linux ARM32 build for software compilation. Do not add an ATV2 machine, RAM value, MMIO node, interrupt controller, timer, UART, or peripheral compatible without resolved evidence. | `ARCH=arm` configuration succeeds; kernel image builds reproducibly; config diff contains no guessed ATV2 hardware properties; build logs and artifact hashes are recorded. |
+| M3.3 Validation-only DTB | M3.1 | Build a minimal test DT source for toolchain/schema validation only. It must not describe a usable Apple TV 2G board or claim hardware ranges, interrupt cells, clocks, pins, or compatible strings. | `dtc`/kernel DT checks pass; tree is labelled synthetic/test-only; no `memory` node or hardware peripheral node can be mistaken for an ATV2 configuration; artifact is not wired to the firmware handoff. |
+| M3.4 Deterministic in-memory initramfs | M3.1 | Produce a small, deterministic cpio archive for build and packaging checks only. Include only explicitly licensed software; no persistent-storage, NAND, VFL, YAFTL, updater, or installer path. | Archive ordering, metadata, ownership, and timestamps are normalized; manifest/hash repeat across clean builds; content inspection proves there are no storage-write tools or device-specific boot scripts. |
+| M3.5 Reproducible package build | M3.2, M3.3, M3.4 | Build the kernel, validation DTB, and initramfs in isolated output directories; produce a provenance manifest. | Two independent clean builds have identical normalized artifact hashes; ELF/DTB/cpio parsers report expected classes and lengths; build does not invoke firmware or hardware tools. |
+| M3.6 Synthetic payload layout checks | M3.5 | Feed only test-generated regions and payload metadata to the M2.7 validator; test bounds and overlap failures. No source-derived ATV2 address may be used as a passing range. | Positive fixture passes; deliberately overlapping, out-of-bounds, overflowing, and unknown-evidence cases fail with machine-readable error codes; tests do not claim hardware memory validity. |
+| M3.7 CI and safety regression | M3.6 | Add a pinned CI job for source verification, kernel build, DT checks, initramfs checks, layout tests, reproducibility comparison, and the existing safety regression suite. | Required jobs pass on two independent replicas; artifacts include hashes and provenance; a static check preserves the ATV2 `ENOTSUP` guard and excludes execution of H2FMI/NAND paths. No binary artifacts are committed. |
+
+## M3 exit gate
+
+M3 is complete only when all tasks above pass and the deliverables remain
+non-deployable. The exit report must state:
+
+1. The exact upstream kernel commit and toolchain provenance.
+2. Kernel, test-DTB, and initramfs hashes from two independent builds.
+3. Synthetic layout test results, including the negative cases.
+4. The fact that no ATV2 hardware configuration, handoff, or hardware
+   validation was produced.
+5. That `kBootLinux` remains guarded, and no physical hardware or NAND path
+   was accessed.
+
+Passing M3 is not permission to begin M4. M4 has the separate NO-GO gate in
+[`../platform/unresolved-findings.md`](../platform/unresolved-findings.md).
