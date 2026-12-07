@@ -215,7 +215,7 @@ configs match local byte-for-byte. No binaries were committed.
 - [x] Run the complete regression and two ARM build replicas through CI on the final commit; [run 47818140473](https://github.com/Matt2454/FreeiBoot/actions/runs/47818140473) passed all jobs.
 - [x] Preserve scope: no Apple TV nodes, addresses, interrupt mappings, peripheral definitions, firmware behavior, hardware, or boot handoff.
 
-M3.3 local results: 16 layout, 4 artifact identity, 12 dependency, 7 kernel
+M3.3 local results: 16 layout, 4 artifact identity, 12 dependency, 8 kernel
 harness, 10 DTB, and all 5 mocked-storage test suites pass. DTC package
 `1.7.0-2build1`, `libfdt1` package
 `1.7.0-2build1`, and `libyaml-0-2` package `0.2.5-1build1` were selected
