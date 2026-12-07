@@ -106,6 +106,9 @@ jobs:
       - name: Run generic kernel build safety tests
         run: python3 -m unittest discover -s tests/kernel -v
 
+      - name: Run synthetic initramfs validation tests
+        run: python3 -m unittest discover -s tests/initramfs -v
+
   kernel-build:
     name: Clean generic ARM32 kernel build (${{ matrix.replica }})
     runs-on: ubuntu-24.04
@@ -166,6 +169,26 @@ jobs:
       - name: Build and validate synthetic DTB
         run: python3 scripts/build-synthetic-dtb.py --output "$RUNNER_TEMP/synthetic-dtb-${{ matrix.replica }}"
 
+      - name: Build and independently validate synthetic initramfs
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import platform
+          from pathlib import Path
+
+          manifest = json.loads(Path("docs/platform/kernel-toolchain-provenance.json").read_text())
+          expected = manifest["python_runtime"]["version"]
+          actual = platform.python_version()
+          if platform.python_implementation() != "CPython" or actual != expected:
+              raise SystemExit(f"Expected CPython {expected}, found {platform.python_implementation()} {actual}.")
+          PY
+          output="$RUNNER_TEMP/synthetic-initramfs-${{ matrix.replica }}"
+          mkdir "$output"
+          python3 scripts/synthetic-initramfs.py build --output "$output/synthetic-validation.cpio" > "$output/build-report.json"
+          python3 scripts/synthetic-initramfs.py validate "$output/synthetic-validation.cpio" > "$output/validation-report.json"
+          diff -u "$output/build-report.json" "$output/validation-report.json"
+
       - name: Upload kernel build reports (no kernel binary)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -184,6 +207,14 @@ jobs:
         with:
           name: synthetic-dtb-${{ matrix.replica }}
           path: ${{ runner.temp }}/synthetic-dtb-${{ matrix.replica }}/build-report.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload synthetic initramfs build report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: synthetic-initramfs-${{ matrix.replica }}
+          path: ${{ runner.temp }}/synthetic-initramfs-${{ matrix.replica }}/build-report.json
           if-no-files-found: error
           retention-days: 7
 
@@ -209,11 +240,18 @@ jobs:
         with:
           python-version: "3.14.4"
 
-      - name: Compare source, configuration, vmlinux, and DTB identities
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: synthetic-initramfs-*
+          path: ${{ runner.temp }}/synthetic-initramfs-replicas
+          merge-multiple: false
+
+      - name: Compare source, configuration, vmlinux, DTB, and initramfs identities
         shell: python
         env:
           REPORT_ROOT: ${{ runner.temp }}/kernel-build-replicas
           DTB_REPORT_ROOT: ${{ runner.temp }}/synthetic-dtb-replicas
+          INITRAMFS_REPORT_ROOT: ${{ runner.temp }}/synthetic-initramfs-replicas
         run: |
           import json
           import os
@@ -261,6 +299,22 @@ jobs:
                   or validation["boot_cpu_id"] != 0
               ):
                   raise SystemExit("Synthetic DTB validation report has unexpected or deployable metadata.")
+          initramfs_root = Path(os.environ["INITRAMFS_REPORT_ROOT"])
+          initramfs_reports = [
+              json.loads((initramfs_root / f"synthetic-initramfs-{replica}" / "build-report.json").read_text())
+              for replica in ("a", "b")
+          ]
+          if initramfs_reports[0] != initramfs_reports[1]:
+              raise SystemExit("Independent synthetic initramfs builds differ in SHA-256, size, or entry metadata.")
+          initramfs = initramfs_reports[0]
+          if (
+              initramfs["valid"] is not True
+              or initramfs["deployable"] is not False
+              or initramfs["scope"] != "validation-only"
+              or initramfs["format"] != "newc"
+              or [entry["name"] for entry in initramfs["entries"]] != ["NOTICE.txt", "validation.txt"]
+          ):
+              raise SystemExit("Synthetic initramfs validation report has unexpected or deployable metadata.")
           summary = (
               "## Generic ARM32 Linux kernel build\n\n"
               f"- Linux commit: `{reports[0]['source']['commit']}`\n"
@@ -272,6 +326,11 @@ jobs:
               f"- SHA-256: `{dtb_artifact['sha256']}`\n"
               "- Independent clean builds: identical\n"
               "- Scope: validation-only synthetic FDT; no board configuration, hardware nodes, or deployable payload\n"
+              "\n## Synthetic initramfs\n\n"
+              f"- Size: {initramfs['artifact']['size_bytes']} bytes\n"
+              f"- SHA-256: `{initramfs['artifact']['sha256']}`\n"
+              "- Independent clean builds: identical reports\n"
+              "- Scope: validation-only newc archive with two inert text files\n"
           )
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary_file:
               summary_file.write(summary)
