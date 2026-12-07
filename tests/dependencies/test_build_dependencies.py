@@ -56,6 +56,36 @@ class BuildDependencyVerificationTests(unittest.TestCase):
         errors = VERIFIER.validate_manifest(self.manifest, workflow, self.requirements)
         self.assertIn("apt_snapshot_drift", {error["code"] for error in errors})
 
+    def test_device_tree_compiler_package_pins_and_hashes_are_validated(self):
+        errors = VERIFIER.validate_manifest(self.manifest, self.workflow, self.requirements)
+        self.assertEqual(errors, [])
+
+        manifest = copy.deepcopy(self.manifest)
+        manifest["device_tree_compiler"]["packages"][0]["sha256"] = "bad"
+        errors = VERIFIER.validate_manifest(manifest, self.workflow, self.requirements)
+        self.assertIn("invalid_dtc_package_hash", {error["code"] for error in errors})
+
+        manifest = copy.deepcopy(self.manifest)
+        manifest["device_tree_compiler"]["packages"][0]["version"] = "1.7.2-0"
+        errors = VERIFIER.validate_manifest(manifest, self.workflow, self.requirements)
+        self.assertIn("dtc_package_workflow_drift", {error["code"] for error in errors})
+
+        manifest = copy.deepcopy(self.manifest)
+        manifest["device_tree_compiler"]["packages"].pop()
+        errors = VERIFIER.validate_manifest(manifest, self.workflow, self.requirements)
+        self.assertIn("incomplete_dtc_packages", {error["code"] for error in errors})
+
+        manifest = copy.deepcopy(self.manifest)
+        manifest["device_tree_compiler"]["packages"][0]["artifact"] = "missing-package"
+        errors = VERIFIER.validate_manifest(manifest, self.workflow, self.requirements)
+        self.assertIn("missing_dtc_package_artifact", {error["code"] for error in errors})
+
+    def test_device_tree_compiler_must_use_the_manifest_snapshot(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["device_tree_compiler"]["snapshot_uri"] = "https://archive.ubuntu.com/ubuntu/"
+        errors = VERIFIER.validate_manifest(manifest, self.workflow, self.requirements)
+        self.assertIn("dtc_snapshot_drift", {error["code"] for error in errors})
+
     def test_missing_ubuntu_archive_key_fingerprint_is_rejected(self):
         manifest = copy.deepcopy(self.manifest)
         manifest["ci_host"]["apt_archive_key_fingerprint"] = "unverified"

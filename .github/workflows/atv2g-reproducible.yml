@@ -141,12 +141,30 @@ jobs:
           fingerprints=$(gpg --batch --show-keys --with-colons --fingerprint /usr/share/keyrings/ubuntu-archive-keyring.gpg | awk -F: '$1 == "fpr" { print $10 }')
           grep -Fx "$APT_ARCHIVE_KEY_FINGERPRINT" <<< "$fingerprints"
           sudo apt-get -c "$RUNNER_TEMP/apt.conf" update
+          mkdir -p "$RUNNER_TEMP/dtc-packages"
+          cd "$RUNNER_TEMP/dtc-packages"
+          apt-get -c "$RUNNER_TEMP/apt.conf" download \
+            device-tree-compiler=1.7.0-2build1 libfdt1=1.7.0-2build1 libyaml-0-2=0.2.5-1build1
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/verify-build-dependencies.py \
+            --artifact "dtc-device-tree-compiler=$RUNNER_TEMP/dtc-packages/device-tree-compiler_1.7.0-2build1_amd64.deb" \
+            --artifact "dtc-libfdt=$RUNNER_TEMP/dtc-packages/libfdt1_1.7.0-2build1_amd64.deb" \
+            --artifact "dtc-libyaml=$RUNNER_TEMP/dtc-packages/libyaml-0-2_0.2.5-1build1_amd64.deb"
           sudo apt-get -c "$RUNNER_TEMP/apt.conf" install -y --no-install-recommends \
             bc bison build-essential ca-certificates flex gnupg libelf-dev libssl-dev \
-            m4 openssl perl python3 tar xz-utils
+            m4 openssl perl python3 tar xz-utils \
+            "$RUNNER_TEMP/dtc-packages/device-tree-compiler_1.7.0-2build1_amd64.deb" \
+            "$RUNNER_TEMP/dtc-packages/libfdt1_1.7.0-2build1_amd64.deb" \
+            "$RUNNER_TEMP/dtc-packages/libyaml-0-2_0.2.5-1build1_amd64.deb"
+
+      - name: Run synthetic Device Tree validation tests
+        run: python3 -m unittest discover -s tests/device_tree -v
 
       - name: Build and inspect verified generic ARM32 vmlinux
         run: python3 scripts/build-arm32-kernel.py --output "$RUNNER_TEMP/kernel-${{ matrix.replica }}" --jobs 2
+
+      - name: Build and validate synthetic DTB
+        run: python3 scripts/build-synthetic-dtb.py --output "$RUNNER_TEMP/synthetic-dtb-${{ matrix.replica }}"
 
       - name: Upload kernel build reports (no kernel binary)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -155,13 +173,22 @@ jobs:
           path: |
             ${{ runner.temp }}/kernel-${{ matrix.replica }}/build-report.json
             ${{ runner.temp }}/kernel-${{ matrix.replica }}/arm32-artifact-identity.json
+            ${{ runner.temp }}/kernel-${{ matrix.replica }}/effective-config.txt
             ${{ runner.temp }}/kernel-${{ matrix.replica }}/elf-inspection.txt
             ${{ runner.temp }}/kernel-${{ matrix.replica }}/build.log
           if-no-files-found: error
           retention-days: 7
 
+      - name: Upload synthetic DTB build report (no DTB binary)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: synthetic-dtb-${{ matrix.replica }}
+          path: ${{ runner.temp }}/synthetic-dtb-${{ matrix.replica }}/build-report.json
+          if-no-files-found: error
+          retention-days: 7
+
   compare-kernel-builds:
-    name: Compare independent generic ARM32 kernel builds
+    name: Compare independent kernel and synthetic DTB builds
     needs: kernel-build
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -172,14 +199,21 @@ jobs:
           path: ${{ runner.temp }}/kernel-build-replicas
           merge-multiple: false
 
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: synthetic-dtb-*
+          path: ${{ runner.temp }}/synthetic-dtb-replicas
+          merge-multiple: false
+
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: "3.14.4"
 
-      - name: Compare source, configuration, and vmlinux identity
+      - name: Compare source, configuration, vmlinux, and DTB identities
         shell: python
         env:
           REPORT_ROOT: ${{ runner.temp }}/kernel-build-replicas
+          DTB_REPORT_ROOT: ${{ runner.temp }}/synthetic-dtb-replicas
         run: |
           import json
           import os
@@ -196,13 +230,48 @@ jobs:
           if len(source_commits) != 1 or len(configs) != 1 or len(artifacts) != 1:
               raise SystemExit("Independent kernel builds differ in source, configuration, or vmlinux SHA-256.")
           artifact = reports[0]["artifact"]
+          dtb_root = Path(os.environ["DTB_REPORT_ROOT"])
+          dtb_reports = [
+              json.loads((dtb_root / f"synthetic-dtb-{replica}" / "build-report.json").read_text())
+              for replica in ("a", "b")
+          ]
+          dtb_hashes = {report["artifact"]["sha256"] for report in dtb_reports}
+          dtb_source_hashes = {report["source"]["sha256"] for report in dtb_reports}
+          dtb_compilers = {
+              (
+                  report["compiler"]["upstream_version"],
+                  report["compiler"]["package_version"],
+                  tuple((item["name"], item["version"], item["sha256"]) for item in report["compiler"]["packages"]),
+              )
+              for report in dtb_reports
+          }
+          if len(dtb_hashes) != 1 or len(dtb_source_hashes) != 1 or len(dtb_compilers) != 1:
+              raise SystemExit("Independent synthetic DTB builds differ in source, compiler pins, or artifact SHA-256.")
+          dtb_artifact = dtb_reports[0]["artifact"]
+          for report in dtb_reports:
+              validation = report["validation"]
+              if (
+                  validation["deployable"]
+                  or validation["scope"] != "validation-only"
+                  or report["scope"] != "synthetic validation-only DTB; not a board configuration or deployable payload"
+                  or validation["nodes"] != ["/", "/chosen"]
+                  or validation["reserve_entries"] != 0
+                  or validation["fdt_version"] != 17
+                  or validation["last_compatible_version"] != 16
+                  or validation["boot_cpu_id"] != 0
+              ):
+                  raise SystemExit("Synthetic DTB validation report has unexpected or deployable metadata.")
           summary = (
               "## Generic ARM32 Linux kernel build\n\n"
               f"- Linux commit: `{reports[0]['source']['commit']}`\n"
               f"- vmlinux: {artifact['size_bytes']} bytes\n"
               f"- SHA-256: `{artifact['sha256']}`\n"
               "- Independent clean builds: identical\n"
-              "- Scope: generic ARMv7 ELF only; no board configuration or deployable payload\n"
+              "\n## Synthetic Device Tree\n\n"
+              f"- Size: {dtb_artifact['size_bytes']} bytes\n"
+              f"- SHA-256: `{dtb_artifact['sha256']}`\n"
+              "- Independent clean builds: identical\n"
+              "- Scope: validation-only synthetic FDT; no board configuration, hardware nodes, or deployable payload\n"
           )
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary_file:
               summary_file.write(summary)

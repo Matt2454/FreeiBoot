@@ -52,6 +52,27 @@
       "url": "https://files.pythonhosted.org/packages/b8/a7/823091100c88d7d992c8c608d82a88ed59e227d13f8ccb33ea7a96d43d51/SCons-4.8.1-py3-none-any.whl",
       "sha256": "a4c3b434330e2d7d975002fd6783284ba348bf394db94c8f83fdc5bf69cdb8d7",
       "sha256_source": "PyPI SCons 4.8.1 JSON release metadata; verified against the named wheel"
+    },
+    {
+      "id": "dtc-device-tree-compiler",
+      "filename": "device-tree-compiler_1.7.0-2build1_amd64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261207T000000Z/pool/main/d/device-tree-compiler/device-tree-compiler_1.7.0-2build1_amd64.deb",
+      "sha256": "b2c1e8c86f18b6bda26408f92bfb9ec1a1e40bfdc41f1034600ccd68e82d2ed7",
+      "sha256_source": "Signed Ubuntu Noble snapshot package index; independently matched against the downloaded .deb"
+    },
+    {
+      "id": "dtc-libfdt",
+      "filename": "libfdt1_1.7.0-2build1_amd64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261207T000000Z/pool/main/d/device-tree-compiler/libfdt1_1.7.0-2build1_amd64.deb",
+      "sha256": "274d20dfab9d6b216b5de85446a93f6ce5b2cd82c847b8dfdc508577f76eb96a",
+      "sha256_source": "Signed Ubuntu Noble snapshot package index; independently matched against the downloaded .deb"
+    },
+    {
+      "id": "dtc-libyaml",
+      "filename": "libyaml-0-2_0.2.5-1build1_amd64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261207T000000Z/pool/main/liby/libyaml/libyaml-0-2_0.2.5-1build1_amd64.deb",
+      "sha256": "f5271b120d936dcc7ddf17b9e718df41d55386a6075555d0c634925eaef0b2ac",
+      "sha256_source": "Signed Ubuntu Noble snapshot package index; independently matched against the downloaded .deb"
     }
   ],
   "toolchains": [
@@ -82,6 +103,37 @@
       "license": "Mixed component licenses; inspect the archive's license.txt and source-specific notices. Do not treat the toolchain as having one blanket license."
     }
   ],
+  "device_tree_compiler": {
+    "package": "device-tree-compiler",
+    "package_version": "1.7.0-2build1",
+    "upstream_version": "1.7.0",
+    "fdt_version": 17,
+    "snapshot_uri": "https://snapshot.ubuntu.com/ubuntu/20261207T000000Z/",
+    "packages": [
+      {
+        "name": "device-tree-compiler",
+        "version": "1.7.0-2build1",
+        "artifact": "dtc-device-tree-compiler",
+        "sha256": "b2c1e8c86f18b6bda26408f92bfb9ec1a1e40bfdc41f1034600ccd68e82d2ed7",
+        "sha256_source": "Signed Ubuntu Noble snapshot package index; independently matched against the downloaded .deb"
+      },
+      {
+        "name": "libfdt1",
+        "version": "1.7.0-2build1",
+        "artifact": "dtc-libfdt",
+        "sha256": "274d20dfab9d6b216b5de85446a93f6ce5b2cd82c847b8dfdc508577f76eb96a",
+        "sha256_source": "Signed Ubuntu Noble snapshot package index; independently matched against the downloaded .deb"
+      },
+      {
+        "name": "libyaml-0-2",
+        "version": "0.2.5-1build1",
+        "artifact": "dtc-libyaml",
+        "sha256": "f5271b120d936dcc7ddf17b9e718df41d55386a6075555d0c634925eaef0b2ac",
+        "sha256_source": "Signed Ubuntu Noble snapshot package index; independently matched against the downloaded .deb"
+      }
+    ],
+    "license": "device-tree-compiler is GPL-2.0-or-later; libfdt is GPL-2.0-or-later or BSD-2-Clause; libyaml is MIT. See the exact package copyright notices. These host tools are not redistributed."
+  },
   "python_build_tool": {
     "distribution": "SCons",
     "version": "4.8.1",
@@ -138,10 +190,13 @@
         "bison",
         "build-essential",
         "ca-certificates",
+        "device-tree-compiler=1.7.0-2build1",
         "flex",
         "gnupg",
         "libelf-dev",
+        "libfdt1=1.7.0-2build1",
         "libssl-dev",
+        "libyaml-0-2=0.2.5-1build1",
         "m4",
         "openssl",
         "perl",

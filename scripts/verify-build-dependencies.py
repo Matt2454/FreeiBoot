@@ -178,6 +178,7 @@ def validate_manifest(manifest, workflow_text, requirements_text):
             add_error(errors, "python_version_drift", "Workflow Python version does not match the manifest.")
 
     ci_host = manifest.get("ci_host")
+    package_groups = {}
     if not isinstance(ci_host, dict):
         add_error(errors, "invalid_ci_host", "Manifest must contain a ci_host object.")
     else:
@@ -211,10 +212,11 @@ def validate_manifest(manifest, workflow_text, requirements_text):
             for suite in apt_suites:
                 if not isinstance(suite, str) or f" {suite} " not in workflow_text:
                     add_error(errors, "apt_suite_drift", f"Workflow is missing pinned Ubuntu suite {suite}.")
-        package_groups = ci_host.get("installed_package_groups", {})
-        if not isinstance(package_groups, dict):
+        manifest_package_groups = ci_host.get("installed_package_groups", {})
+        if not isinstance(manifest_package_groups, dict):
             add_error(errors, "invalid_apt_packages", "installed_package_groups must be an object.")
         else:
+            package_groups = manifest_package_groups
             for packages in package_groups.values():
                 if not isinstance(packages, list):
                     add_error(errors, "invalid_apt_packages", "Each installed package group must be an array.")
@@ -233,6 +235,76 @@ def validate_manifest(manifest, workflow_text, requirements_text):
             or 'python3 scripts/verify-build-dependencies.py --artifact "arm-none-eabi=$archive"' not in workflow_text
         ):
             add_error(errors, "toolchain_workflow_drift", "Workflow must download and hash-check the pinned bare-metal toolchain.")
+
+    dtc = manifest.get("device_tree_compiler")
+    if not isinstance(dtc, dict):
+        add_error(errors, "invalid_dtc_pin", "Manifest must contain a device_tree_compiler pin.")
+    else:
+        dtc_version = dtc.get("upstream_version")
+        fdt_version = dtc.get("fdt_version")
+        dtc_package = dtc.get("package")
+        dtc_package_version = dtc.get("package_version")
+        if not isinstance(dtc_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", dtc_version):
+            add_error(errors, "invalid_dtc_version", "Device Tree Compiler upstream version must be exact.")
+        if type(fdt_version) is not int or fdt_version != 17:
+            add_error(errors, "invalid_fdt_version", "Synthetic DTB output must pin FDT version 17.")
+        if not isinstance(dtc_package, str) or not dtc_package:
+            add_error(errors, "invalid_dtc_package", "Device Tree Compiler package name is required.")
+        if not isinstance(dtc_package_version, str) or not dtc_package_version:
+            add_error(errors, "invalid_dtc_package_version", "Device Tree Compiler package version is required.")
+        package_records = dtc.get("packages")
+        if not isinstance(package_records, list) or not package_records:
+            add_error(errors, "invalid_dtc_packages", "Device Tree compiler runtime packages must be pinned.")
+            package_records = []
+        seen_package_names = set()
+        package_by_name = {}
+        for index, package in enumerate(package_records):
+            if not isinstance(package, dict):
+                add_error(errors, "invalid_dtc_package_record", f"device_tree_compiler.packages[{index}] must be an object.")
+                continue
+            name = package.get("name")
+            version = package.get("version")
+            if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
+                add_error(errors, "invalid_dtc_package_record", f"device_tree_compiler.packages[{index}] requires name and version.")
+                continue
+            if name in seen_package_names:
+                add_error(errors, "duplicate_dtc_package", f"Duplicate Device Tree compiler package: {name}.")
+            seen_package_names.add(name)
+            package_by_name[name] = package
+            if not isinstance(package.get("sha256"), str) or not SHA256_PATTERN.fullmatch(package["sha256"]):
+                add_error(errors, "invalid_dtc_package_hash", f"{name} requires a lowercase SHA-256 digest.")
+            if not isinstance(package.get("sha256_source"), str) or not package["sha256_source"]:
+                add_error(errors, "missing_dtc_package_hash_provenance", f"{name} requires hash provenance.")
+            artifact_id = package.get("artifact")
+            locked_artifact = artifact_by_id.get(artifact_id) if isinstance(artifact_id, str) else None
+            if locked_artifact is None:
+                add_error(errors, "missing_dtc_package_artifact", f"{name} must name a locked package artifact.")
+            elif locked_artifact.get("sha256") != package.get("sha256"):
+                add_error(errors, "dtc_package_artifact_drift", f"{name} package digest differs from its artifact lock.")
+            package_pin = f"{name}={version}"
+            kernel_packages = package_groups.get("kernel-build", [])
+            if package_pin not in kernel_packages or package_pin not in workflow_text:
+                add_error(errors, "dtc_package_workflow_drift", f"Workflow must install pinned package {package_pin}.")
+        if seen_package_names != {"device-tree-compiler", "libfdt1", "libyaml-0-2"}:
+            add_error(
+                errors,
+                "incomplete_dtc_packages",
+                "The DTC, libfdt, and libyaml runtime packages must all be pinned.",
+            )
+        if isinstance(dtc_package, str) and isinstance(dtc_package_version, str):
+            main_package = package_by_name.get(dtc_package)
+            if main_package is None or main_package.get("version") != dtc_package_version:
+                add_error(errors, "dtc_package_pin_mismatch", "Device Tree Compiler package and package list versions differ.")
+        snapshot_uri = dtc.get("snapshot_uri")
+        if (
+            not isinstance(snapshot_uri, str)
+            or not isinstance(ci_host, dict)
+            or snapshot_uri != ci_host.get("apt_snapshot_uri")
+        ):
+            add_error(errors, "dtc_snapshot_drift", "Device Tree Compiler must use the pinned CI package snapshot.")
+        license_text = dtc.get("license")
+        if not isinstance(license_text, str) or not license_text:
+            add_error(errors, "missing_dtc_license", "Device Tree compiler package licenses must be documented.")
 
     return errors
 

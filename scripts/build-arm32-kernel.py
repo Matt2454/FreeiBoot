@@ -438,7 +438,8 @@ def main(argv=None):
         )
         config_path = build_dir / ".config"
         config_text = config_path.read_text(encoding="utf-8")
-        validate_kernel_config(config_text, extract_platform_symbols(source_root))
+        platform_symbols = extract_platform_symbols(source_root)
+        validate_kernel_config(config_text, platform_symbols)
         run_logged(
             [
                 "make",
@@ -453,6 +454,9 @@ def main(argv=None):
             log_path,
         )
         elapsed = round(time.monotonic() - started, 3)
+        config_text = config_path.read_text(encoding="utf-8")
+        validate_kernel_config(config_text, platform_symbols)
+        (output / "effective-config.txt").write_text(config_text, encoding="utf-8")
 
         vmlinux = build_dir / "vmlinux"
         if not vmlinux.is_file():

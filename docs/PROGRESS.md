@@ -197,6 +197,37 @@ SHA-256; their effective config hash differs from local and remains
 unexplained. All CI jobs passed, including existing firmware compile-only
 replicas and mocked-storage regressions. No binaries were committed.
 
+## M3.3 tasks
+
+- [x] Create a separate branch from M3.2 commit `bf8f63252e0aff29a76854f5b7d7081d2524e636`.
+- [x] Add an explicitly synthetic DTS containing only `/` and `/chosen`, with a validation-only marker and no hardware description.
+- [x] Pin DTC 1.7.0 and exact Ubuntu snapshot package/runtime versions and SHA-256 values; verify hashes against downloaded package archives.
+- [x] Add deterministic FDT v17 compilation, a structural/scope validator, machine-readable results, and positive/negative tests.
+- [x] Add two independent CI DTB builds and hash comparison; retain generated kernel `.config` files in CI reports for the outstanding configuration-hash investigation.
+- [x] Build two independent local DTBs and compare their hashes.
+- [ ] Run the complete regression and two ARM build replicas through CI on the final commit, then record the result.
+- [x] Preserve scope: no Apple TV nodes, addresses, interrupt mappings, peripheral definitions, firmware behavior, hardware, or boot handoff.
+
+M3.3 local results: 16 layout, 4 artifact identity, 12 dependency, 7 kernel
+harness, 10 DTB, and all 5 mocked-storage test suites pass. DTC package
+`1.7.0-2build1`, `libfdt1` package
+`1.7.0-2build1`, and `libyaml-0-2` package `0.2.5-1build1` were selected
+from the pinned, signed Noble snapshot; downloaded package hashes match the
+machine-readable provenance manifest. Nine positive/negative DTB tests pass.
+Two independent 130-byte DTBs match at SHA-256
+`a8792e0a620b43f39ca80e670b4962b76c58e82a547b9baed4b91d36b6764841`.
+The machine-readable validator confirms FDT v17, only `/` and `/chosen`, no
+reserved ranges, and `deployable: false`. See
+[`synthetic-device-tree.md`](platform/synthetic-device-tree.md) for evidence
+and limitations.
+
+The M3.2 local-versus-CI effective configuration hashes remain different. The
+recorded host compiler/linker/Make versions differ and host Kconfig capability
+probes are a plausible source, but this is unconfirmed because the original
+generated `.config` files were not retained. M3.3 retains the full generated
+configs in short-lived CI artifacts for direct follow-up comparison; no
+root-cause claim is made before that evidence is compared.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
