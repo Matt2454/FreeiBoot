@@ -2,6 +2,11 @@
 
 ## Current milestone
 
+**M3.6 — Synthetic Artifact Layout Validation.**
+Branch: `a4linux/m3.6-synthetic-artifact-layout-validation`
+M3.6 base: `5bb5e8e368ac7b9543b9ffcd511799caa2c737af`
+M3.6 scope: verified artifact lengths in invented, test-only regions.
+
 **M3.5 — Reproducible Offline Artifact Package.**
 Branch: `a4linux/m3.5-reproducible-offline-artifact-package`
 M3.5 base: `d5a3f8abdecaaa855856b55bca7c189d5177d248`
@@ -283,6 +288,24 @@ M3.5.
 See [the M3.5 package guide](platform/reproducible-offline-artifact-package.md)
 for offline commands, component identities, limitations, and the CI results
 link. Physical layout and payload placement remain outside M3.5.
+
+## M3.6 tasks
+
+- [x] Verify the M3.5 artifact directory with the independent ELF, DTB, and
+  CPIO validators and check the canonical manifest against package bytes and
+  dependency pins.
+- [x] Feed the three verified file lengths to the existing layout validator as
+  reservations in fixed, invented regions.
+- [x] Add eight integration tests covering deterministic reports, invalid
+  provenance, corrupt metadata and files, overlap, overflow, unknown evidence,
+  and the exact boundary of a test region.
+- [x] Extend the existing CI builds with per-replica validation and
+  byte-for-byte report comparison.
+
+See [M3.6 package artifact layout](platform/layout-validator.md#m36-package-artifact-layout)
+for the command, error codes, and limitations, and the
+[M3.6 workflow history](https://github.com/Matt2454/FreeiBoot/actions/workflows/atv2g-reproducible.yml?query=branch%3Aa4linux%2Fm3.6-synthetic-artifact-layout-validation)
+for CI results.
 
 ## Outstanding platform findings
 

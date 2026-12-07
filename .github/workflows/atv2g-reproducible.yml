@@ -175,6 +175,13 @@ jobs:
             --inputs "$RUNNER_TEMP/package-inputs" \
             --output "$RUNNER_TEMP/package-${{ matrix.replica }}" --jobs 2
 
+      - name: Validate artifact lengths in invented test regions
+        shell: bash
+        run: |
+          output="$RUNNER_TEMP/package-${{ matrix.replica }}"
+          python3 scripts/validate-synthetic-artifact-layout.py "$output/artifacts" \
+            | tee "$output/reports/synthetic-artifact-layout.json"
+
       - name: Upload kernel build reports (no kernel binary)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -209,6 +216,14 @@ jobs:
         with:
           name: offline-package-${{ matrix.replica }}
           path: ${{ runner.temp }}/package-${{ matrix.replica }}/artifacts/provenance.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the synthetic artifact layout report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: synthetic-artifact-layout-${{ matrix.replica }}
+          path: ${{ runner.temp }}/package-${{ matrix.replica }}/reports/synthetic-artifact-layout.json
           if-no-files-found: error
           retention-days: 7
 
@@ -345,6 +360,22 @@ jobs:
           sha256sum "$a" "$b"
           manifest_hash=$(sha256sum "$a")
           printf '\n## Offline artifact package\n\n- Matching canonical manifest SHA-256: %s\n' "${manifest_hash%% *}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: synthetic-artifact-layout-*
+          path: ${{ runner.temp }}/synthetic-layout-replicas
+          merge-multiple: false
+
+      - name: Compare deterministic synthetic artifact layout reports
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/synthetic-layout-replicas"
+          a="$root/synthetic-artifact-layout-a/synthetic-artifact-layout.json"
+          b="$root/synthetic-artifact-layout-b/synthetic-artifact-layout.json"
+          cmp "$a" "$b"
+          sha256sum "$a" "$b"
+          printf '\n## Synthetic artifact layout\n\n- Both replicas passed with byte-identical reports.\n' >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Clean ARM build (${{ matrix.replica }})

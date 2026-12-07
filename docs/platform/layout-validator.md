@@ -143,3 +143,46 @@ The validator does not resolve missing platform facts. Physical RAM placement,
 usable memory extent, hardware carveouts, DMA ownership, and a Linux handoff
 contract remain prerequisites; a synthetic pass is not evidence that these
 unknowns are resolved.
+
+## M3.6 package artifact layout
+
+[`validate-synthetic-artifact-layout.py`](../../scripts/validate-synthetic-artifact-layout.py)
+accepts the `artifacts/` directory from the
+[M3.5 offline build](reproducible-offline-artifact-package.md). It reopens
+all three files with the existing ELF, FDT, and CPIO validators and checks
+their observed sizes, digests, licensing records, and validator metadata
+against the canonical `provenance.json`. It also checks the provenance
+schema, recorded dependency pins, lock and source input digests, configuration
+metadata, and the reported Python, cross-compiler, and DTC versions.
+
+```sh
+python3 scripts/validate-synthetic-artifact-layout.py /tmp/replica-a/artifacts
+python3 -m unittest discover -s tests/offline_package -v
+```
+
+The layout adapter takes only the verified file lengths. It represents the
+files as reservations in three invented, adjacent test regions of 3,000,000
+bytes each, with byte alignment. The layout validator's `physical` space
+serves as a synthetic coordinate space for this test. No input can supply
+region coordinates or evidence labels. The adapter passes an empty
+`elf_images` array because this test checks file lengths. ELF program-header
+addresses, expanded memory sizes, and hardware alignment requirements are
+outside its scope.
+
+The command emits sorted UTF-8 JSON with LF line endings. On success it
+reports the manifest SHA-256, three file identities, and a summary of three
+regions and three reservations. Reports contain no output directory paths;
+CI compares the results from both real M3.5 build replicas byte-for-byte.
+The exit code is 0 for a pass and 1 for rejection. Invalid packages yield
+`invalid_package`; missing or inconsistent provenance yields
+`inconsistent_provenance`. Layout rejections carry the existing validator
+error codes, including `overlap`, `integer_overflow`, `out_of_bounds`,
+and `untrusted_evidence`.
+
+The cap is a test invariant. A file larger than its invented region fails
+even if its manifest and header are valid. The manifest is unsigned, and
+this pass checks local consistency. It cannot authenticate the original
+producer, source and signature files absent from the package, or the effective
+configuration file kept in the separate build reports. The result establishes
+synthetic containment and separation only. It supplies no hardware placement
+or runtime evidence.

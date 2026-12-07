@@ -49,6 +49,24 @@ def read_json(path):
     return json.loads(path.read_bytes())
 
 
+def dependency_pins(lock, signature_sha256):
+    archives = {item["id"]: item for item in lock["artifacts"]}
+    source = lock["kernel"]
+    toolchain = next(item for item in lock["toolchains"] if item["artifact"] == "arm-linux-cross")
+    return {
+        "linux": {
+            "version": source["version"], "tag": source["tag"], "commit": source["commit"],
+            "repository": source["git_repository"], "archive": archives[source["archive_artifact"]],
+            "signature": {**source["signature"], "sha256": signature_sha256},
+        },
+        "arm_linux_cross_toolchain": {**toolchain, "archive": archives[toolchain["artifact"]]},
+        "device_tree_compiler": lock["device_tree_compiler"],
+        "python": {**lock["python_runtime"], "license": "PSF-2.0"},
+        "ci_host": lock["ci_host"],
+        "ci_actions": lock["github_actions"],
+    }
+
+
 def run_script(script, *arguments):
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / script), *map(str, arguments)],
@@ -146,26 +164,12 @@ def stage_package(work, destination, lock, signature_sha256):
         for name in names:
             shutil.copyfile(work / component / name, report_dir / name)
 
-    archives = {item["id"]: item for item in lock["artifacts"]}
-    source = lock["kernel"]
-    toolchain = next(item for item in lock["toolchains"] if item["artifact"] == "arm-linux-cross")
     manifest = {
         **PACKAGE_SCOPE,
         "artifacts": inspected,
         "project_input_sha256": {name: file_identity(ROOT / name)["sha256"] for name in PROJECT_INPUTS},
         "configuration": kernel["configuration"],
-        "dependency_pins": {
-            "linux": {
-                "version": source["version"], "tag": source["tag"], "commit": source["commit"],
-                "repository": source["git_repository"], "archive": archives[source["archive_artifact"]],
-                "signature": {**source["signature"], "sha256": signature_sha256},
-            },
-            "arm_linux_cross_toolchain": {**toolchain, "archive": archives[toolchain["artifact"]]},
-            "device_tree_compiler": lock["device_tree_compiler"],
-            "python": {**lock["python_runtime"], "license": "PSF-2.0"},
-            "ci_host": lock["ci_host"],
-            "ci_actions": lock["github_actions"],
-        },
+        "dependency_pins": dependency_pins(lock, signature_sha256),
         "observed_build_tools": {
             "kernel_host_tools": kernel["host_tools"],
             "arm_cross_compiler": kernel["toolchain"]["gcc_version"],
@@ -206,12 +210,13 @@ def check_package(directory, lock):
     if (
         not isinstance(manifest, dict)
         or raw != canonical_json(manifest)
+        or type(manifest.get("schema_version")) is not int
         or manifest.get("schema_version") != 1
         or manifest.get("scope") != "validation-only"
         or manifest.get("deployable") is not False
     ):
         raise PackageError(f"Invalid canonical validation-only manifest in {directory}.")
-    if manifest["artifacts"] != inspect_artifacts(directory, lock):
+    if canonical_json(manifest["artifacts"]) != canonical_json(inspect_artifacts(directory, lock)):
         raise PackageError(f"Artifact bytes or validation metadata disagree with the manifest in {directory}.")
     return raw, manifest
 
