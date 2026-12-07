@@ -2,8 +2,10 @@
 
 ## Current milestone
 
-**M2.7 — Offline RAM Layout Validator: implementation and software validation complete.**
+**M2.8 — Final Platform Review: review complete; CI verification pending.**
 Branch: `a4linux/m2-platform-audit`
+M2.8 base: `9e6637ae4eccf81a8bd9d0f4c14f38e11795d6e3`
+M2.8 review/validator commit: `8d9f8872577bf7671984eeb048250882ba181b31`
 M2.6 source snapshot: `2ec668a75d46b3e2b0e7088f2be70498e8cb5142`
 M2.7 base: `20e5204cbe0542c9e2329d5b7dbd327806650735`
 M2.7 implementation commit: `c85488d3e85eac5ac1f1fe9b9759a1874e5cfb89`
@@ -108,6 +110,19 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Run all existing mocked-storage regressions and two independent reproducible ARM builds.
 - [x] Keep firmware runtime behavior unchanged; do not access hardware, enable Linux handoff, flash, or perform NAND operations.
 
+## M2.8 tasks
+
+- [x] Critically review M2.1–M2.7 deliverables, cross-check inventories, and distinguish source claims from hardware evidence.
+- [x] Verify recorded Linux stable revisions, representative upstream source/binding claims, SPDX terms, and FreeiBoot/Linux licensing constraints.
+- [x] Review automatic storage initialization and DMA shutdown lifecycle risks without executing firmware or touching storage.
+- [x] Independently review the validator; require at least one valid memory region and add negative/boundary tests.
+- [x] Consolidate unresolved findings and source provenance; publish the dependency-based, measurable M3 plan and M3–M6 go/no-go gates.
+- [x] Update the roadmap while keeping M3 implementation out of scope.
+- [x] Run all 12 layout tests and five mocked-storage regression suites.
+- [x] Run two independent clean ARM builds from `8d9f887`; ELF and flat-image artifacts match byte-for-byte.
+- [ ] Push final progress update and verify all CI jobs for the final commit.
+- [x] Preserve audit-only scope; no firmware runtime behavior, hardware, legacy handoff, flashing, or NAND operation.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
@@ -163,6 +178,10 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.7 mocked-storage regression suite | Pass at `c85488d`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
 | M2.7 reproducible ARM builds | Pass: two independent builds from `c85488d` matched byte-for-byte; ELF 361388 bytes, SHA-256 `34fbd909c370fcd563e334c76b823cb92ee1111b561c6b38735eacaa5df28ef2`; flat image 300556 bytes, SHA-256 `8099f2fa2967eb16fa678fd2bfc61b5c70186d1f407046fcb8f2eed9791bc714` |
 | M2.7 CI commands and whitespace | Pass locally: layout test suite and valid-example command; `git diff --check` clean |
+| M2.8 layout validator | Pass at `8d9f887`: all 12 focused tests, including empty/window-only layouts, oversized integers, address-limit boundary, and truncated ELF |
+| M2.8 mocked-storage regressions | Pass at `8d9f887`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
+| M2.8 reproducible ARM builds | Pass: two independent clean builds from `8d9f887` matched byte-for-byte; ELF 361388 bytes, SHA-256 `cf5cb40b65b190de36992e9b88c67916fcc3c03fb5b39a22ef666f9a61f6f65b`; flat image 300556 bytes, SHA-256 `fc6661eaeea0ca364f1303b7bc91f70e6a25e96a28b9d009c2cad086c0fb3b69` |
+| M2.8 review documentation, roadmap, and whitespace | Pass locally: review/provenance tables, local Markdown links, `git diff --check`; final CI pending |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -216,3 +235,14 @@ pass; two independent ARM builds from `c85488d` match. No firmware runtime
 behavior changed, and no physical hardware, flashing, NAND operation, or
 legacy Linux handoff was used. Synthetic validation does not resolve the
 platform's unknown physical RAM map or establish hardware compatibility.
+
+## M2.8 disposition
+
+The final review, consolidated unresolved-findings register, dependency-based
+M3 plan, milestone gates, and roadmap updates are complete. Independent review
+also hardened the synthetic validator against empty or window-only layouts.
+The 12 layout tests, five mocked-storage suites, and two independent ARM
+builds pass; the build replicas match byte-for-byte. These are software-only
+checks and do not resolve hardware assumptions. Final CI verification remains
+pending; do not begin M3 implementation until this review and CI gate are
+closed.
