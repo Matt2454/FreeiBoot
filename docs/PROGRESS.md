@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**M2.8 — Final Platform Review: review complete; CI verification pending.**
+**M2.8 — Final Platform Review: review and CI verification complete.**
 Branch: `a4linux/m2-platform-audit`
 M2.8 base: `9e6637ae4eccf81a8bd9d0f4c14f38e11795d6e3`
 M2.8 review/validator commit: `8d9f8872577bf7671984eeb048250882ba181b31`
@@ -120,7 +120,7 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Update the roadmap while keeping M3 implementation out of scope.
 - [x] Run all 12 layout tests and five mocked-storage regression suites.
 - [x] Run two independent clean ARM builds from `8d9f887`; ELF and flat-image artifacts match byte-for-byte.
-- [ ] Push final progress update and verify all CI jobs for the final commit.
+- [x] Push the review and progress commits; verify all CI jobs for commit `accf09b`.
 - [x] Preserve audit-only scope; no firmware runtime behavior, hardware, legacy handoff, flashing, or NAND operation.
 
 ## Outstanding platform findings
@@ -181,7 +181,8 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.8 layout validator | Pass at `8d9f887`: all 12 focused tests, including empty/window-only layouts, oversized integers, address-limit boundary, and truncated ELF |
 | M2.8 mocked-storage regressions | Pass at `8d9f887`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
 | M2.8 reproducible ARM builds | Pass: two independent clean builds from `8d9f887` matched byte-for-byte; ELF 361388 bytes, SHA-256 `cf5cb40b65b190de36992e9b88c67916fcc3c03fb5b39a22ef666f9a61f6f65b`; flat image 300556 bytes, SHA-256 `fc6661eaeea0ca364f1303b7bc91f70e6a25e96a28b9d009c2cad086c0fb3b69` |
-| M2.8 review documentation, roadmap, and whitespace | Pass locally: review/provenance tables, local Markdown links, `git diff --check`; final CI pending |
+| M2.8 review documentation, roadmap, and whitespace | Pass: review/provenance tables, local Markdown links, and `git diff --check` |
+| M2.8 GitHub Actions | Pass: [run 47797256148](https://github.com/Matt2454/FreeiBoot/actions/runs/47797256148) on `accf09b`; layout tests, mocked-storage regressions, two clean ARM builds, and artifact checksum comparison all succeeded |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -242,7 +243,7 @@ The final review, consolidated unresolved-findings register, dependency-based
 M3 plan, milestone gates, and roadmap updates are complete. Independent review
 also hardened the synthetic validator against empty or window-only layouts.
 The 12 layout tests, five mocked-storage suites, and two independent ARM
-builds pass; the build replicas match byte-for-byte. These are software-only
-checks and do not resolve hardware assumptions. Final CI verification remains
-pending; do not begin M3 implementation until this review and CI gate are
-closed.
+builds pass; the build replicas match byte-for-byte. GitHub Actions run
+`47797256148` also passed all jobs, including the independent-build checksum
+comparison. These are software-only checks and do not resolve hardware
+assumptions. M2.8 is complete; do not begin M3 implementation under this task.
