@@ -90,6 +90,123 @@ jobs:
       - name: Run mocked storage tests
         run: bash tests/runtime/run.sh
 
+  kernel-build-tests:
+    name: Generic ARM32 kernel build harness tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.4"
+
+      - name: Run generic kernel build safety tests
+        run: python3 -m unittest discover -s tests/kernel -v
+
+  kernel-build:
+    name: Clean generic ARM32 kernel build (${{ matrix.replica }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [dependency-tests, kernel-build-tests]
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [a, b]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.4"
+
+      - name: Install pinned-snapshot kernel build dependencies
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/ubuntu-snapshot.list" <<EOF
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
+          EOF
+          cat > "$RUNNER_TEMP/apt.conf" <<EOF
+          Dir::Etc::sourcelist "$RUNNER_TEMP/ubuntu-snapshot.list";
+          Dir::Etc::sourceparts "-";
+          Acquire::Check-Valid-Until "false";
+          EOF
+          fingerprints=$(gpg --batch --show-keys --with-colons --fingerprint /usr/share/keyrings/ubuntu-archive-keyring.gpg | awk -F: '$1 == "fpr" { print $10 }')
+          grep -Fx "$APT_ARCHIVE_KEY_FINGERPRINT" <<< "$fingerprints"
+          sudo apt-get -c "$RUNNER_TEMP/apt.conf" update
+          sudo apt-get -c "$RUNNER_TEMP/apt.conf" install -y --no-install-recommends \
+            bc bison build-essential ca-certificates flex gnupg libelf-dev libssl-dev \
+            m4 openssl perl python3 tar xz-utils
+
+      - name: Build and inspect verified generic ARM32 vmlinux
+        run: python3 scripts/build-arm32-kernel.py --output "$RUNNER_TEMP/kernel-${{ matrix.replica }}" --jobs 2
+
+      - name: Upload kernel build reports (no kernel binary)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: kernel-build-${{ matrix.replica }}
+          path: |
+            ${{ runner.temp }}/kernel-${{ matrix.replica }}/build-report.json
+            ${{ runner.temp }}/kernel-${{ matrix.replica }}/arm32-artifact-identity.json
+            ${{ runner.temp }}/kernel-${{ matrix.replica }}/elf-inspection.txt
+            ${{ runner.temp }}/kernel-${{ matrix.replica }}/build.log
+          if-no-files-found: error
+          retention-days: 7
+
+  compare-kernel-builds:
+    name: Compare independent generic ARM32 kernel builds
+    needs: kernel-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: kernel-build-*
+          path: ${{ runner.temp }}/kernel-build-replicas
+          merge-multiple: false
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.4"
+
+      - name: Compare source, configuration, and vmlinux identity
+        shell: python
+        env:
+          REPORT_ROOT: ${{ runner.temp }}/kernel-build-replicas
+        run: |
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["REPORT_ROOT"])
+          reports = [
+              json.loads((root / f"kernel-build-{replica}" / "build-report.json").read_text())
+              for replica in ("a", "b")
+          ]
+          source_commits = {report["source"]["commit"] for report in reports}
+          configs = {report["configuration"]["effective_config_sha256"] for report in reports}
+          artifacts = {report["artifact"]["sha256"] for report in reports}
+          if len(source_commits) != 1 or len(configs) != 1 or len(artifacts) != 1:
+              raise SystemExit("Independent kernel builds differ in source, configuration, or vmlinux SHA-256.")
+          artifact = reports[0]["artifact"]
+          summary = (
+              "## Generic ARM32 Linux kernel build\n\n"
+              f"- Linux commit: `{reports[0]['source']['commit']}`\n"
+              f"- vmlinux: {artifact['size_bytes']} bytes\n"
+              f"- SHA-256: `{artifact['sha256']}`\n"
+              "- Independent clean builds: identical\n"
+              "- Scope: generic ARMv7 ELF only; no board configuration or deployable payload\n"
+          )
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary_file:
+              summary_file.write(summary)
+
   build:
     name: Clean ARM build (${{ matrix.replica }})
     runs-on: ubuntu-24.04

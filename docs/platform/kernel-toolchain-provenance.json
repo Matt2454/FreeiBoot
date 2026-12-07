@@ -132,6 +132,22 @@
         "libpng-dev",
         "libssl-dev",
         "zlib1g-dev"
+      ],
+      "kernel-build": [
+        "bc",
+        "bison",
+        "build-essential",
+        "ca-certificates",
+        "flex",
+        "gnupg",
+        "libelf-dev",
+        "libssl-dev",
+        "m4",
+        "openssl",
+        "perl",
+        "python3",
+        "tar",
+        "xz-utils"
       ]
     },
     "integrity": "APT Release metadata is fetched from the immutable dated Ubuntu snapshot and validated with the Ubuntu archive keyring present on the runner. The runner image itself is not immutable."

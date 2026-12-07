@@ -1,0 +1,10 @@
+# Generic ARMv7 configuration for an offline vmlinux build only.
+# No machine, board, memory map, or peripheral is selected.
+CONFIG_EXPERT=y
+CONFIG_MMU=y
+CONFIG_ARCH_MULTIPLATFORM=y
+CONFIG_ARCH_MULTI_V7=y
+CONFIG_AEABI=y
+CONFIG_VMSPLIT_3G=y
+CONFIG_LOCALVERSION="-m3.2-generic"
+# CONFIG_LOCALVERSION_AUTO is not set

@@ -2,7 +2,11 @@
 
 ## Current milestone
 
-**M3.1 — Kernel Source and Toolchain Provenance: implementation and CI verification complete.**
+**M3.2 — Minimal ARM32 Linux Kernel Build: implementation and local validation complete; CI pending.**
+Branch: `a4linux/m3.2-minimal-arm32-kernel-build`
+M3.2 base: `e29b0944092493a754094ed424f842ae74368901`
+M3.2 scope: verified generic ARMv7 `vmlinux` build only; no Apple TV configuration or payload.
+M3.1 — Kernel Source and Toolchain Provenance: implementation and CI verification complete.
 Branch: `a4linux/m3.1-kernel-source-toolchain`
 M3.1 base: `5964d80ce221d151f57e1c9e4b52439f67febbab`
 M3.1 implementation commit: `6abfb6170ff9511552081bc83ea3cf362989abac`
@@ -164,9 +168,31 @@ flat-image SHA-256
 `fe23220d8c02d0dafb222ad786877d94a4750ff4256962c0a03c522b1f0d2fdc`.
 The artifacts were built and inspected, never executed.
 
-M3.1 is complete. No Linux kernel configuration/build, platform-specific
-kernel work, deployable Apple TV configuration, firmware execution, or boot
-handoff was started.
+M3.1 completed without configuring or building Linux. M3.2's bounded generic
+ARM32 compile and results are recorded below; no platform-specific kernel
+work, Apple TV configuration, firmware execution, or boot handoff was started.
+
+## M3.2 tasks
+
+- [x] Create a separate branch from M3.1 base `e29b0944092493a754094ed424f842ae74368901`.
+- [x] Re-download and verify the pinned Linux source archive, detached signature, signer fingerprint, and Linux-target compiler archive.
+- [x] Add an `ARCH=arm` ARMv7 multiplatform config with no selected machine/platform, memory map, or peripheral.
+- [x] Add a host-side build script with fixed Kbuild metadata, out-of-tree outputs, archive verification, platform-selection rejection, and M2.9 ELF identity inspection.
+- [x] Document upstream configuration evidence, licenses, host dependencies, build procedure, measured output, and limitations in `docs/platform/minimal-arm32-kernel-build.md`.
+- [x] Build two independent clean `vmlinux` outputs and compare configuration and artifact hashes.
+- [x] Run all existing layout, artifact-identity, dependency-verification, and mocked-storage regressions plus new kernel build harness tests.
+- [ ] Push M3.2 changes and verify GitHub Actions on the final branch commit.
+- [x] Preserve scope: no Apple TV configuration, DTB, zImage, initramfs, deployable payload, firmware execution, physical hardware, storage, or Linux handoff.
+
+M3.2 local results: 16 layout tests, 4 artifact identity tests, 10 dependency
+tests, 7 kernel-build harness tests, and all 5 mocked-storage suites pass.
+Both clean Linux `vmlinux` builds pass the ARM32 identity checker and match at
+1,944,184 bytes with SHA-256
+`9ad76e5a942b03101e65875baf6d620c2b33b2d9637efe01b392fcca053dd5df`.
+The generated ELF is ELF32 little-endian ARM `ET_EXEC`, EABI5, with entry
+`0xc0008000`; that is a generic linked address, not an Apple TV physical load
+address. The final clean replicas took 65.971 s and 65.000 s.
+GitHub Actions validation remains pending.
 
 ## Outstanding platform findings
 
