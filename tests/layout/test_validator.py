@@ -243,6 +243,35 @@ class LayoutValidatorTests(unittest.TestCase):
         config["elf_images"][0]["segments"][0]["file_size"] = "0x3001"
         self.assertIn("invalid_segment_size", self.codes(VALIDATOR.validate_config(config)))
 
+    def test_invalid_numeric_values_produce_structured_errors(self):
+        cases = (
+            ("start", -1, "invalid_integer"),
+            ("start", True, "invalid_integer"),
+            ("start", 1.5, "invalid_integer"),
+            ("start", float("inf"), "invalid_integer"),
+            ("start", 1 << 64, "integer_overflow"),
+            ("alignment", 1.5, "invalid_integer"),
+        )
+        for field, value, expected_code in cases:
+            with self.subTest(field=field, value=value):
+                config = valid_config()
+                config["regions"][0][field] = value
+                report = VALIDATOR.validate_config(config)
+                self.assertFalse(report["valid"])
+                self.assertIn(expected_code, self.codes(report))
+                self.assertTrue(all(isinstance(error, dict) for error in report["errors"]))
+
+        for field, value, expected_code in (
+            ("schema_version", float("inf"), "unsupported_schema"),
+            ("address_bits", 32.0, "invalid_address_bits"),
+        ):
+            with self.subTest(field=field, value=value):
+                config = valid_config()
+                config[field] = value
+                report = VALIDATOR.validate_config(config)
+                self.assertFalse(report["valid"])
+                self.assertIn(expected_code, self.codes(report))
+
     def test_elf32_and_elf64_files_are_parsed(self):
         for elf_class, byte_order, address_bits in ((1, 1, 32), (2, 1, 64), (1, 2, 32)):
             with self.subTest(elf_class=elf_class, byte_order=byte_order):
@@ -304,18 +333,69 @@ class LayoutValidatorTests(unittest.TestCase):
         self.assertEqual(invalid.returncode, 1, invalid.stderr)
         self.assertFalse(json.loads(invalid.stdout)["valid"])
 
+    def test_cli_reports_malformed_json_duplicate_keys_and_invalid_encoding(self):
+        cases = (
+            ("malformed.json", b"{", "invalid_json"),
+            (
+                "duplicate.json",
+                b'{"schema_version":1,"profile":"synthetic","profile":"hardware"}',
+                "duplicate_key",
+            ),
+            ("nested-duplicate.json", b'{"outer":{"value":1,"value":2}}', "duplicate_key"),
+            ("bad-encoding.json", b"\xff\xfe", "invalid_encoding"),
+            ("utf16.json", '{"schema_version":1}'.encode("utf-16"), "invalid_encoding"),
+            ("non-standard-number.json", b'{"value":NaN}', "invalid_json"),
+        )
         with tempfile.TemporaryDirectory() as directory:
-            bad_json = Path(directory) / "bad.json"
-            bad_json.write_text("{", encoding="utf-8")
+            for filename, contents, expected_code in cases:
+                with self.subTest(filename=filename):
+                    path = Path(directory) / filename
+                    path.write_bytes(contents)
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(path)],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertFalse(report["valid"])
+                    self.assertEqual(report["errors"][0]["code"], expected_code)
+                    self.assertEqual(report["errors"][0]["location"], str(path))
+
+    def test_cli_non_finite_json_number_has_structured_validation_error(self):
+        contents = (FIXTURES / "valid-synthetic.json").read_text(encoding="utf-8")
+        contents = contents.replace('"start": "0x10000000"', '"start": 1e999', 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "non-finite-number.json"
+            path.write_text(contents, encoding="utf-8")
             result = subprocess.run(
-                [sys.executable, str(SCRIPT), str(bad_json)],
+                [sys.executable, str(SCRIPT), str(path)],
                 check=False,
                 capture_output=True,
                 text=True,
             )
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["errors"][0]["code"], "input_error")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["valid"])
+        self.assertIn("invalid_integer", {error["code"] for error in report["errors"]})
 
+    def test_cli_oversized_json_integer_has_structured_overflow_error(self):
+        contents = (FIXTURES / "valid-synthetic.json").read_text(encoding="utf-8")
+        contents = contents.replace('"start": "0x10000000"', f'"start": {"9" * 5000}', 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oversized-integer.json"
+            path.write_text(contents, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(path)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["valid"])
+        self.assertIn("integer_overflow", {error["code"] for error in report["errors"]})
 
 if __name__ == "__main__":
     unittest.main()

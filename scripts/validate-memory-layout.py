@@ -26,6 +26,42 @@ class ELFFormatError(ValueError):
     """Raised when an input file is not a supported, well-formed ELF."""
 
 
+class DuplicateJSONKeyError(ValueError):
+    """Raised when a JSON object contains the same key more than once."""
+
+    def __init__(self, key):
+        super().__init__(key)
+        self.key = key
+
+
+class InvalidJSONConstantError(ValueError):
+    """Raised for JavaScript numeric constants that are not valid JSON."""
+
+    def __init__(self, value):
+        super().__init__(value)
+        self.value = value
+
+
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateJSONKeyError(key)
+        result[key] = value
+    return result
+
+
+def reject_json_constant(value):
+    raise InvalidJSONConstantError(value)
+
+
+def parse_json_integer(value):
+    digits = value[1:] if value.startswith("-") else value
+    if len(digits) > 20:
+        return -(MAX_U64 + 1) if value.startswith("-") else MAX_U64 + 1
+    return int(value)
+
+
 def add_error(errors, code, location, message, **details):
     error = {
         "code": code,
@@ -647,25 +683,81 @@ def make_report(profile, errors, images, region_count, reservation_count, segmen
     }
 
 
+def make_input_error(path, code, message, **details):
+    error = {
+        "code": code,
+        "location": str(path),
+        "message": message,
+    }
+    if details:
+        error["details"] = details
+    return make_report(None, [error], [], 0, 0)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("configuration", type=Path, help="synthetic JSON layout configuration")
     args = parser.parse_args(argv)
     try:
-        config = json.loads(args.configuration.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        report = make_report(
-            None,
-            [
-                {
-                    "code": "input_error",
-                    "location": str(args.configuration),
-                    "message": str(error),
-                }
-            ],
-            [],
-            0,
-            0,
+        contents = args.configuration.read_bytes()
+    except OSError as error:
+        report = make_input_error(args.configuration, "input_error", str(error))
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 2
+
+    try:
+        text = contents.decode("utf-8")
+    except UnicodeDecodeError as error:
+        report = make_input_error(
+            args.configuration,
+            "invalid_encoding",
+            "Configuration must be valid UTF-8.",
+            byte_offset=error.start,
+        )
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 2
+
+    try:
+        config = json.loads(
+            text,
+            object_pairs_hook=reject_duplicate_keys,
+            parse_int=parse_json_integer,
+            parse_constant=reject_json_constant,
+        )
+    except DuplicateJSONKeyError as error:
+        report = make_input_error(
+            args.configuration,
+            "duplicate_key",
+            "JSON objects must not contain duplicate keys.",
+            key=error.key,
+        )
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 2
+    except InvalidJSONConstantError as error:
+        report = make_input_error(
+            args.configuration,
+            "invalid_json",
+            "JSON does not allow non-finite numeric constants.",
+            value=error.value,
+        )
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 2
+    except json.JSONDecodeError as error:
+        report = make_input_error(
+            args.configuration,
+            "invalid_json",
+            "Configuration is not valid JSON.",
+            line=error.lineno,
+            column=error.colno,
+            reason=error.msg,
+        )
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 2
+    except RecursionError:
+        report = make_input_error(
+            args.configuration,
+            "invalid_json",
+            "JSON nesting exceeds the parser limit.",
         )
         print(json.dumps(report, indent=2, sort_keys=True))
         return 2

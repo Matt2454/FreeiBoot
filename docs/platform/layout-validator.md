@@ -32,11 +32,18 @@ The validator uses only the Python standard library:
 ```sh
 python3 scripts/validate-memory-layout.py tests/layout/fixtures/valid-synthetic.json
 python3 -m unittest discover -s tests/layout -v
+python3 scripts/check-arm32-artifact.py path/to/artifact.elf
+python3 -m unittest discover -s tests/artifacts -v
 ```
 
 The command prints a JSON report to standard output. Exit status is `0` for a
 valid synthetic layout, `1` when validation rejects the configuration, and
-`2` when the configuration file cannot be read or parsed. The report uses
+`2` when the configuration file cannot be read or parsed. Configuration input
+must be valid UTF-8 JSON with no duplicate object keys or non-standard
+`NaN`/`Infinity` constants. Malformed JSON, duplicate keys, invalid UTF-8, and
+unreadable paths produce distinct structured input errors. Parsed numeric
+values that are not supported integers (including non-finite floats) produce
+structured validation errors rather than exceptions. The report uses
 `schema_version: 1`, a boolean `valid`, structured `errors` (stable `code`,
 `location`, and `message` fields), normalized `elf_images`/segment metadata,
 and a `summary`. No warnings or success-shaped fallback are emitted.
@@ -102,6 +109,21 @@ committed.
 The existing workflow runs the focused layout tests and validates the passing
 synthetic example independently of the mocked-storage regressions and ARM
 build jobs.
+
+## ARM32 artifact identity
+
+[`../../scripts/check-arm32-artifact.py`](../../scripts/check-arm32-artifact.py)
+is a separate host-side ELF metadata check. It requires an ELF32,
+little-endian, `ET_EXEC`, `EM_ARM`, ARM EABI5 image with a word-aligned entry
+point and at least one load segment. It prints a structured JSON report and
+never executes or modifies the file. The report establishes file-header
+identity only; it is not evidence that the image is safe to boot or compatible
+with Apple A4 or Apple TV 2G hardware.
+
+[`../../tests/artifacts/test_arm32_identity.py`](../../tests/artifacts/test_arm32_identity.py)
+constructs temporary synthetic ELF fixtures for accepted and rejected
+identities. CI runs these tests and checks the independently built ARM
+artifact with the host-side identity checker.
 
 ## Validation dependency graph
 
