@@ -202,10 +202,15 @@ The host build script now passes `RUSTC=/usr/bin/false` on every Kbuild
 command line for this generic non-Rust build, overriding the top-level
 Makefile's normal `RUSTC=rustc` assignment and ambient runner software.
 Re-running local Kconfig with that command-line setting reproduces the local hash
-`e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. M3.3's
-final CI run checks whether the two hosted replicas now produce that same
-effective config hash. The hosted runner image remains mutable, so this fix
-does not make the overall build fully hermetic.
+`e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. M3.3
+final CI run
+[47818140473](https://github.com/Matt2454/FreeiBoot/actions/runs/47818140473)
+passed all jobs. Both CI replicas now have the same effective config hash as
+the local config, byte-for-byte. Their `vmlinux` outputs also match at
+1,944,184 bytes and SHA-256
+`9ad76e5a942b03101e65875baf6d620c2b33b2d9637efe01b392fcca053dd5df`; their
+build durations were 62.567 s and 99.371 s. The hosted runner image remains
+mutable, so this fix does not make the overall build fully hermetic.
 
 ## Limitations and non-claims
 
@@ -220,5 +225,5 @@ does not make the overall build fully hermetic.
   handoff was accessed or activated; the Apple TV 2G handoff remains disabled.
 - Local replicas match on one host, and the two CI replicas match on their
   independent runners. M3.3 identified ambient Rust compiler detection as the
-  initial cross-environment config difference and disables that unused probe
-  for the generic build; final CI comparison is pending.
+  initial cross-environment config difference, disabled that unused probe,
+  and verified matching local/CI configs on two CI replicas.

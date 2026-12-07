@@ -83,8 +83,11 @@ same output:
 The source DTS SHA-256 is
 `d9cab29b8e6dff8f96a033128b36e01aeab80a7ecca1713a3c897404829fdde7`.
 Both outputs validate as FDT version 17 with exactly two nodes, no reserved
-address ranges, and `deployable: false`. CI results are recorded in
-[`PROGRESS.md`](../PROGRESS.md) after the final workflow run.
+address ranges, and `deployable: false`. Final CI run
+[47818140473](https://github.com/Matt2454/FreeiBoot/actions/runs/47818140473)
+passed all jobs, including two independent DTB builds. Both CI reports record
+130 bytes and the same SHA-256
+`a8792e0a620b43f39ca80e670b4962b76c58e82a547b9baed4b91d36b6764841`.
 
 ## M3.2 local-versus-CI configuration hash investigation
 
@@ -132,9 +135,12 @@ the top-level Makefile itself assigns `RUSTC=rustc`, which would override an
 environment-only setting. This bypasses the runner-installed Rust compiler.
 A local Kconfig rerun with the command-line override retains the local hash
 `e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. The
-final M3.3 CI run will verify the same hash on both independent hosted
-replicas. Uploaded `effective-config.txt` files are short-lived CI
-diagnostics, not checked-in or platform-specific configuration.
+final M3.3 run
+[47818140473](https://github.com/Matt2454/FreeiBoot/actions/runs/47818140473)
+confirms both independent CI configs have that same hash and match the local
+file byte-for-byte. The config discrepancy is resolved. Uploaded
+`effective-config.txt` files are short-lived CI diagnostics, not checked-in
+or platform-specific configuration.
 
 ## Boundary
 

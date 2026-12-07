@@ -2,7 +2,12 @@
 
 ## Current milestone
 
-**M3.2 — Minimal ARM32 Linux Kernel Build: implementation and local validation complete; CI pending.**
+**M3.3 — Validation-only Synthetic Device Tree: implementation and CI verification complete.**
+Branch: `a4linux/m3.3-validation-synthetic-device-tree`
+M3.3 base: `bf8f63252e0aff29a76854f5b7d7081d2524e636`
+M3.3 final CI: [run 47818140473](https://github.com/Matt2454/FreeiBoot/actions/runs/47818140473)
+M3.3 scope: synthetic validation-only FDT; no Apple TV board configuration or deployable artifact.
+M3.2 — Minimal ARM32 Linux Kernel Build: implementation and CI verification complete.
 Branch: `a4linux/m3.2-minimal-arm32-kernel-build`
 M3.2 base: `e29b0944092493a754094ed424f842ae74368901`
 M3.2 scope: verified generic ARMv7 `vmlinux` build only; no Apple TV configuration or payload.
@@ -195,8 +200,8 @@ address. The final clean replicas took 65.971 s and 65.000 s.
 CI also passed both independent kernel builds at the same `vmlinux` size and
 SHA-256. M3.3 subsequently identified ambient Rust compiler detection as the
 source of the local-versus-CI effective config hash difference and now
-overrides that unused probe; final M3.3 CI checks the corrected config hash.
-No binaries were committed.
+overrides that unused probe. Final M3.3 CI confirms both independent CI
+configs match local byte-for-byte. No binaries were committed.
 
 ## M3.3 tasks
 
@@ -207,7 +212,7 @@ No binaries were committed.
 - [x] Add two independent CI DTB builds and hash comparison; retain generated kernel `.config` files in CI reports for the outstanding configuration-hash investigation.
 - [x] Trace the M3.2 config difference to Rust host-tool detection and explicitly disable the unused Rust probe for the generic ARM build.
 - [x] Build two independent local DTBs and compare their hashes.
-- [ ] Run the complete regression and two ARM build replicas through CI on the final commit, then record the result.
+- [x] Run the complete regression and two ARM build replicas through CI on the final commit; [run 47818140473](https://github.com/Matt2454/FreeiBoot/actions/runs/47818140473) passed all jobs.
 - [x] Preserve scope: no Apple TV nodes, addresses, interrupt mappings, peripheral definitions, firmware behavior, hardware, or boot handoff.
 
 M3.3 local results: 16 layout, 4 artifact identity, 12 dependency, 7 kernel
@@ -221,15 +226,18 @@ Two independent 130-byte DTBs match at SHA-256
 The machine-readable validator confirms FDT v17, only `/` and `/chosen`, no
 reserved ranges, and `deployable: false`. See
 [`synthetic-device-tree.md`](platform/synthetic-device-tree.md) for evidence
-and limitations.
+and limitations. CI run `47818140473` passed all 11 jobs. Both CI DTB
+replicas match the same size and SHA-256; both generic ARM32 builds and both
+firmware compile-only replicas also pass.
 
 The M3.2 config diff contains only Rust version and Rust capability metadata:
 local detected no `rustc`, while CI detected Rust 1.100.1/LLVM 23.1.5.
 Pinned Linux source paths and symbols are recorded in
 [`synthetic-device-tree.md`](platform/synthetic-device-tree.md). The generic
 kernel build passes `RUSTC=/usr/bin/false` on every Kbuild command line; local
-Kconfig again hashes to the M3.2 local value. Final M3.3 CI is pending
-confirmation that both CI replicas now match that hash.
+Kconfig again hashes to the M3.2 local value. Final CI confirms both
+independent runner configs match local byte-for-byte at SHA-256
+`e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`.
 
 ## Outstanding platform findings
 
