@@ -181,7 +181,7 @@ work, Apple TV configuration, firmware execution, or boot handoff was started.
 - [x] Document upstream configuration evidence, licenses, host dependencies, build procedure, measured output, and limitations in `docs/platform/minimal-arm32-kernel-build.md`.
 - [x] Build two independent clean `vmlinux` outputs and compare configuration and artifact hashes.
 - [x] Run all existing layout, artifact-identity, dependency-verification, and mocked-storage regressions plus new kernel build harness tests.
-- [ ] Push M3.2 changes and verify GitHub Actions on the final branch commit.
+- [x] Push M3.2 changes and verify GitHub Actions; [run 47812301314](https://github.com/Matt2454/FreeiBoot/actions/runs/47812301314) passed all jobs on `dbf52ca`.
 - [x] Preserve scope: no Apple TV configuration, DTB, zImage, initramfs, deployable payload, firmware execution, physical hardware, storage, or Linux handoff.
 
 M3.2 local results: 16 layout tests, 4 artifact identity tests, 10 dependency
@@ -192,7 +192,10 @@ Both clean Linux `vmlinux` builds pass the ARM32 identity checker and match at
 The generated ELF is ELF32 little-endian ARM `ET_EXEC`, EABI5, with entry
 `0xc0008000`; that is a generic linked address, not an Apple TV physical load
 address. The final clean replicas took 65.971 s and 65.000 s.
-GitHub Actions validation remains pending.
+CI also passed both independent kernel builds at the same `vmlinux` size and
+SHA-256; their effective config hash differs from local and remains
+unexplained. All CI jobs passed, including existing firmware compile-only
+replicas and mocked-storage regressions. No binaries were committed.
 
 ## Outstanding platform findings
 

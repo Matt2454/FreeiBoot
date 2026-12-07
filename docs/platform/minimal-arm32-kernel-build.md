@@ -164,6 +164,32 @@ Noble package snapshot.
 The GitHub-hosted runner image remains mutable, so CI must report its own
 results independently of these local measurements.
 
+## CI verification
+
+GitHub Actions run
+[47812301314](https://github.com/Matt2454/FreeiBoot/actions/runs/47812301314)
+passed on commit `dbf52ca3592d2d4d95da07d0d303417699f402d1`. This includes the
+new kernel harness tests, two independent generic kernel builds and their
+report comparison, dependency/layout/artifact tests, all five mocked-storage
+suites, and the existing two compile-only firmware build replicas. No firmware
+or kernel artifact was executed.
+
+The two CI kernel replicas also produced identical `vmlinux` files:
+1,944,184 bytes with SHA-256
+`9ad76e5a942b03101e65875baf6d620c2b33b2d9637efe01b392fcca053dd5df`.
+Their reported build durations were 67.516 s and 63.243 s. Both CI replicas
+reported effective `.config` SHA-256
+`2c5f7db234c714fa746a001d3cc1c7f6c1fd3fa0a5695a016dbb40c955ce90c1`,
+whereas the two local replicas reported
+`e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`.
+The pinned source and config fragment hashes match across environments and
+the kernel ELF hash matches, but the effective config hash difference is
+unresolved. The retained CI artifact contains the config hash, not the full
+generated `.config`; do not assume why the generated configs differ. The
+reports show different host tool versions, and the hosted VM image is
+mutable, so this is not a claim of fully hermetic cross-environment
+reproducibility.
+
 ## Limitations and non-claims
 
 - `vmlinux` was inspected but never executed.
@@ -175,5 +201,6 @@ results independently of these local measurements.
   load address or establish a safe physical RAM layout.
 - No firmware, physical hardware, persistent storage, NAND, or Linux boot
   handoff was accessed or activated; the Apple TV 2G handoff remains disabled.
-- Local replicas match on one host. CI's independent-runner comparison is a
-  separate gate because hosted VM images are not immutable.
+- Local replicas match on one host, and the two CI replicas match on their
+  independent runners. The differing local/CI effective config hashes remain
+  unexplained; the hosted VM image is not immutable.
