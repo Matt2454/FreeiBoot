@@ -8,6 +8,11 @@ establish Apple TV 2G silicon behavior. External product specifications and
 teardown reports are documentary evidence only. **Hardware-verified findings:
 none.**
 
+M2.9 adds a focused source-level register for firmware lifecycle and runtime
+risks in [`firmware-runtime-findings.md`](./firmware-runtime-findings.md).
+Those findings remain unresolved; the separate register records their
+evidence and future resolution gates.
+
 Priority means a blocker to the named future work, not confidence that a
 source-defined device exists. “Unblock evidence” describes what would be
 required; it does not authorize hardware access. Physical validation,

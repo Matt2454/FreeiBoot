@@ -2,8 +2,9 @@
 
 ## Current milestone
 
-**M2.8 — Final Platform Review: review and CI verification complete.**
-Branch: `a4linux/m2-platform-audit`
+**M2.9 — Independent Review Remediation: implementation and verification in progress.**
+Branch: `a4linux/m2.9-independent-review-remediation`
+M2.9 base: `15ea3dc7bc8a8c2f78c02a42020d24b7a6f7965b`
 M2.8 base: `9e6637ae4eccf81a8bd9d0f4c14f38e11795d6e3`
 M2.8 review/validator commit: `8d9f8872577bf7671984eeb048250882ba181b31`
 M2.6 source snapshot: `2ec668a75d46b3e2b0e7088f2be70498e8cb5142`
@@ -123,6 +124,20 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Push the review and progress commits; verify all CI jobs for commit `accf09b`.
 - [x] Preserve audit-only scope; no firmware runtime behavior, hardware, legacy handoff, flashing, or NAND operation.
 
+## M2.9 tasks
+
+- [x] Create a separate remediation branch from `15ea3dc7bc8a8c2f78c02a42020d24b7a6f7965b`.
+- [x] Reject malformed JSON, duplicate keys, invalid UTF-8, and non-standard numeric constants with structured CLI reports.
+- [x] Ensure invalid numeric values fail with field-specific machine-readable validation errors.
+- [x] Add a separate host-side ARM32 ELF identity checker and synthetic acceptance/rejection fixtures.
+- [x] Expand validator and artifact identity regression coverage; integrate both into CI and check each clean ARM build artifact.
+- [x] Document unresolved firmware-runtime findings and their future resolution gates.
+- [x] Record pinned CI dependencies as a mandatory M3.1 acceptance requirement.
+- [x] Update roadmap and progress tracker; retain conditional software-only M3 scope and do not begin M3.
+- [ ] Run all layout, artifact, and mocked-storage tests; verify two independent ARM builds and final GitHub Actions.
+- [ ] Commit remediation changes separately, push the branch, and verify CI on the final commit.
+- [x] Preserve scope: no firmware runtime changes, boot handoff, physical hardware, or storage operations.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
@@ -183,6 +198,9 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.8 reproducible ARM builds | Pass: two independent clean builds from `8d9f887` matched byte-for-byte; ELF 361388 bytes, SHA-256 `cf5cb40b65b190de36992e9b88c67916fcc3c03fb5b39a22ef666f9a61f6f65b`; flat image 300556 bytes, SHA-256 `fc6661eaeea0ca364f1303b7bc91f70e6a25e96a28b9d009c2cad086c0fb3b69` |
 | M2.8 review documentation, roadmap, and whitespace | Pass: review/provenance tables, local Markdown links, and `git diff --check` |
 | M2.8 GitHub Actions | Pass: [run 47797256148](https://github.com/Matt2454/FreeiBoot/actions/runs/47797256148) on `accf09b`; layout tests, mocked-storage regressions, two clean ARM builds, and artifact checksum comparison all succeeded |
+| M2.9 layout validator tests | Pass locally so far: 16 focused tests, including malformed JSON, duplicate keys, invalid encodings, oversized JSON integers, and invalid numeric values |
+| M2.9 ARM32 artifact identity tests | Pass locally so far: 4 synthetic fixture tests for valid and invalid ELF identity, malformed headers, and machine-readable CLI output |
+| M2.9 mocked-storage regressions, clean ARM builds, and CI | Pending |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -247,3 +265,12 @@ builds pass; the build replicas match byte-for-byte. GitHub Actions run
 `47797256148` also passed all jobs, including the independent-build checksum
 comparison. These are software-only checks and do not resolve hardware
 assumptions. M2.8 is complete; do not begin M3 implementation under this task.
+
+## M2.9 disposition
+
+The strict-input validator changes, synthetic ARM32 artifact identity checker,
+firmware-runtime findings register, M3.1 CI dependency-pinning requirement,
+roadmap updates, and expanded CI integration are in progress. Initial focused
+layout and artifact identity tests pass. Full mocked-storage regression,
+independent ARM build, push, and final CI verification remain pending. M3
+implementation remains out of scope.

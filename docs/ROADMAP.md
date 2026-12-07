@@ -6,15 +6,23 @@ This roadmap covers Milestones M2–M6. Hardware support is not implied by sourc
 
 **Goal:** establish provenance-aware maps of memory and MMIO for Apple A4 and Apple TV 2G; document platform initialization, conflicts, assumptions, unknowns, driver candidates, and a synthetic-only layout validator; then critically review the complete milestone.
 
-**Deliverables:** source inventory; `docs/platform/memory-map.md` and `mmio-map.csv`; startup/MMU, interrupt/timer/UART, clock/power, and peripheral audits; Linux compatibility map; offline synthetic RAM-layout validator and tests; final review, unresolved findings, and dependency-based M3 plan. Record source paths, symbols, and commits; distinguish source evidence, external documentation, inference, and unknowns. Hardware-verified findings remain none.
+**Deliverables:** source inventory; `docs/platform/memory-map.md` and `mmio-map.csv`; startup/MMU, interrupt/timer/UART, clock/power, and peripheral audits; Linux compatibility map; offline synthetic RAM-layout validator and tests; host-side ARM32 artifact identity checker with synthetic fixtures; final review, unresolved runtime findings, and dependency-based M3 plan. Record source paths, symbols, and commits; distinguish source evidence, external documentation, inference, and unknowns. Hardware-verified findings remain none.
 
-**Acceptance:** source-defined RAM, linker/heap/page-table/stack conventions, and register blocks are inventoried without promoting them to physical ATV2 facts; conflicts and unsupported assumptions remain explicit; driver licensing/revision references are checked; empty or unknown-evidence layouts fail; mocked-storage tests and two reproducible ARM builds pass; all unresolved hardware blockers and future milestone gates are recorded. M2 completion authorizes only the bounded M3 software-preparation plan, not a hardware handoff.
+**Acceptance:** source-defined RAM, linker/heap/page-table/stack conventions, and register blocks are inventoried without promoting them to physical ATV2 facts; conflicts and unsupported assumptions remain explicit; driver licensing/revision references are checked; empty, malformed, duplicate-key, invalid-encoding, or unknown-evidence layouts fail with structured reports; ARM32 ELF identity checks use synthetic fixtures; mocked-storage tests and two reproducible ARM builds pass; all unresolved hardware and firmware-runtime blockers and future gates are recorded. M2 completion authorizes only the bounded M3 software-preparation plan, not a hardware handoff.
+
+### M2.9 — Independent review remediation
+
+**Goal:** remediate input-validation and artifact-identity findings from the independent static review, document outstanding runtime risks, and tighten the M3 entry requirements without beginning M3.
+
+**Acceptance:** JSON input rejects duplicate keys, invalid UTF-8, malformed syntax, and non-standard numeric constants; invalid numbers yield machine-readable errors; a separate host-side checker identifies synthetic ARM32 ELF identity; CI covers new tests and checks both clean-build artifacts; firmware-runtime findings and gates are documented; CI dependency pinning is a mandatory M3.1 requirement. Runtime, boot, hardware, and storage behavior remain unchanged.
+
+**Gate:** M3 remains conditional GO only for host-side software preparation after M2.9 tests and CI pass. M2.9 does not authorize hardware validation or firmware runtime changes.
 
 ## M3 — Kernel and Device Tree preparation
 
 **Goal:** execute [`plans/m3-kernel-port.md`](plans/m3-kernel-port.md) to prepare a reproducible ARM32 kernel build, validation-only synthetic DTB, and deterministic in-memory initramfs without requiring persistent storage.
 
-**M3 GO gate:** M2.8 review and CI are green; the plan and source/toolchain provenance are pinned. Authorization is limited to host-side builds and synthetic static checks.
+**M3 GO gate:** M2.8 review and M2.9 remediation CI are green; the plan and source/toolchain provenance are pinned. M3.1 must pin and enforce CI dependencies before any kernel build. Authorization is limited to host-side builds and synthetic static checks.
 
 **Acceptance:** two independent kernel/DTB/initramfs builds match; static payload bounds and overlap checks pass and fail as expected on negative fixtures; CI verifies provenance and the existing safety regressions; no guessed ATV2 RAM/peripheral configuration is emitted; the legacy ATV2 handoff remains disabled. Generic QEMU, if ever separately approved, is not Apple A4 or Apple TV 2G hardware validation.
 
@@ -47,7 +55,8 @@ This roadmap covers Milestones M2–M6. Hardware support is not implied by sourc
 | Milestone | Current decision | What that decision permits |
 | --- | --- | --- |
 | M2.8 | Review/CI gate | Close audit documentation and preserve open findings; no hardware inference. |
-| M3 | Conditional GO | Host-only kernel, test-DTB, initramfs, and synthetic validation work under the bounded plan. |
+| M2.9 | Conditional GO | Close independent-review findings; no firmware runtime, hardware, or storage access. |
+| M3 | Conditional GO | After M2.9 CI and mandatory M3.1 dependency pinning, host-only kernel, test-DTB, initramfs, and synthetic validation work under the bounded plan. |
 | M4 | NO-GO | No actionable handoff or physical validation until evidence and authorization gates pass. |
 | M5 | NO-GO | No ATV2-specific driver/node until exact device dependencies and licensing are established. |
 | M6 | NO-GO | No device distribution, installation, update, or NAND capability. |
