@@ -27,11 +27,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.4"
+
       - name: Verify the dependency manifest
         run: python3 scripts/verify-build-dependencies.py
 
       - name: Run dependency verification tests
-        run: python3 -m unittest discover -s tests/dependencies -v
+        run: python3 scripts/validate-m3.py test dependencies
+
+      - name: Check firmware source and host harness against the M3.6 baseline
+        run: python3 scripts/validate-m3.py check-firmware-tree
 
   layout-tests:
     name: Synthetic memory-layout validator tests
@@ -42,8 +49,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.4"
+
       - name: Run offline layout validator tests
-        run: python3 -m unittest discover -s tests/layout -v
+        run: python3 scripts/validate-m3.py test layout
 
       - name: Validate the synthetic example
         run: python3 scripts/validate-memory-layout.py tests/layout/fixtures/valid-synthetic.json
@@ -57,11 +68,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.4"
+
       - name: Run synthetic artifact identity tests
-        run: python3 -m unittest discover -s tests/artifacts -v
+        run: python3 scripts/validate-m3.py test artifacts
 
   runtime-tests:
     name: Synthetic storage regression tests
+    needs: dependency-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -72,10 +88,10 @@ jobs:
       - name: Install 32-bit host test dependencies
         run: |
           cat > "$RUNNER_TEMP/ubuntu-snapshot.list" <<EOF
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
           EOF
           cat > "$RUNNER_TEMP/apt.conf" <<EOF
           Dir::Etc::sourcelist "$RUNNER_TEMP/ubuntu-snapshot.list";
@@ -104,13 +120,16 @@ jobs:
           python-version: "3.14.4"
 
       - name: Run generic kernel build safety tests
-        run: python3 -m unittest discover -s tests/kernel -v
+        run: python3 scripts/validate-m3.py test kernel
 
       - name: Run synthetic initramfs validation tests
-        run: python3 -m unittest discover -s tests/initramfs -v
+        run: python3 scripts/validate-m3.py test initramfs
 
       - name: Run offline artifact package integration tests
-        run: python3 -m unittest discover -s tests/offline_package -v
+        run: python3 scripts/validate-m3.py test offline_package
+
+      - name: Run final CI validation regression tests
+        run: python3 scripts/validate-m3.py test m3_ci
 
   kernel-build:
     name: Clean generic ARM32 kernel build (${{ matrix.replica }})
@@ -134,10 +153,10 @@ jobs:
         shell: bash
         run: |
           cat > "$RUNNER_TEMP/ubuntu-snapshot.list" <<EOF
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
           EOF
           cat > "$RUNNER_TEMP/apt.conf" <<EOF
           Dir::Etc::sourcelist "$RUNNER_TEMP/ubuntu-snapshot.list";
@@ -163,8 +182,18 @@ jobs:
             "$RUNNER_TEMP/dtc-packages/libfdt1_1.7.0-2build1_amd64.deb" \
             "$RUNNER_TEMP/dtc-packages/libyaml-0-2_0.2.5-1build1_amd64.deb"
 
+      - name: Verify the installed DTC package versions
+        shell: bash
+        run: |
+          for pin in device-tree-compiler=1.7.0-2build1 libfdt1=1.7.0-2build1 libyaml-0-2=0.2.5-1build1; do
+            package="${pin%=*}"
+            actual=$(dpkg-query -W -f='${Version}' "$package")
+            printf '%s %s\n' "$package" "$actual"
+            [[ "$actual" == "${pin#*=}" ]]
+          done
+
       - name: Run synthetic Device Tree validation tests
-        run: python3 -m unittest discover -s tests/device_tree -v
+        run: python3 scripts/validate-m3.py test device_tree
 
       - name: Stage and verify pinned offline kernel inputs
         run: python3 scripts/build-arm32-kernel.py --prepare-inputs --output "$RUNNER_TEMP/package-inputs"
@@ -229,7 +258,7 @@ jobs:
 
   compare-kernel-builds:
     name: Compare independent kernel and synthetic DTB builds
-    needs: kernel-build
+    needs: [kernel-build, layout-tests, artifact-identity-tests, runtime-tests, compare]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -377,8 +406,26 @@ jobs:
           sha256sum "$a" "$b"
           printf '\n## Synthetic artifact layout\n\n- Both replicas passed with byte-identical reports.\n' >> "$GITHUB_STEP_SUMMARY"
 
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify the M3 exit gate and write commit-bound evidence
+        run: |
+          python3 scripts/validate-m3.py summarize-ci --reports "$RUNNER_TEMP" \
+            --output "$RUNNER_TEMP/m3-validation-summary.json"
+
+      - name: Upload the M3 validation summary
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: m3-validation-summary
+          path: ${{ runner.temp }}/m3-validation-summary.json
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: Clean ARM build (${{ matrix.replica }})
+    needs: dependency-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -397,10 +444,10 @@ jobs:
       - name: Install Linux host dependencies
         run: |
           cat > "$RUNNER_TEMP/ubuntu-snapshot.list" <<EOF
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
-          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-updates main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-backports main restricted universe multiverse
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg,$APT_ARCHIVE_KEY_FINGERPRINT] $APT_SNAPSHOT_URI noble-security main restricted universe multiverse
           EOF
           cat > "$RUNNER_TEMP/apt.conf" <<EOF
           Dir::Etc::sourcelist "$RUNNER_TEMP/ubuntu-snapshot.list";

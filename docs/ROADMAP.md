@@ -26,6 +26,11 @@ This roadmap covers Milestones M2–M6. Hardware support is not implied by sourc
 
 **Acceptance:** two independent kernel/DTB/initramfs builds match; static payload bounds and overlap checks pass and fail as expected on negative fixtures; CI verifies provenance and the existing safety regressions; no guessed ATV2 RAM/peripheral configuration is emitted; the legacy ATV2 handoff remains disabled. Generic QEMU, if ever separately approved, is not Apple A4 or Apple TV 2G hardware validation.
 
+**M3.7 decision:** GO for software-only completion on the exact commit
+with a successful CI exit gate and matching machine-readable evidence. See
+[the M3 final review](platform/m3-final-review.md) for the recorded evidence,
+criteria, and unresolved limitations.
+
 ## M4 — RAM-only first-boot design
 
 **Goal:** design, but do not activate, a separately reviewed RAM-only handoff.
@@ -56,7 +61,7 @@ This roadmap covers Milestones M2–M6. Hardware support is not implied by sourc
 | --- | --- | --- |
 | M2.8 | Review/CI gate | Close audit documentation and preserve open findings; no hardware inference. |
 | M2.9 | Conditional GO | Close independent-review findings; no firmware runtime, hardware, or storage access. |
-| M3 | Conditional GO | After M2.9 CI and mandatory M3.1 dependency pinning, host-only kernel, test-DTB, initramfs, and synthetic validation work under the bounded plan. |
+| M3 | GO (software-only) | Close M3 after successful exact-commit CI. Scope is host-side builds, provenance, and synthetic static validation. |
 | M4 | NO-GO | No actionable handoff or physical validation until evidence and authorization gates pass. |
 | M5 | NO-GO | No ATV2-specific driver/node until exact device dependencies and licensing are established. |
 | M6 | NO-GO | No device distribution, installation, update, or NAND capability. |

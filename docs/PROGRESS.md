@@ -2,6 +2,12 @@
 
 ## Current milestone
 
+**M3.7 — Final CI, Provenance and Software Validation.**
+Branch: `a4linux/m3.7-final-ci-provenance-software-validation`
+M3.7 base: `87294c80a844512d455e82b65a0f017a56836051`
+M3.7 disposition: GO for software-only completion after the exact final commit
+passes all exit criteria. [M3 final review](platform/m3-final-review.md)
+
 **M3.6 — Synthetic Artifact Layout Validation.**
 Branch: `a4linux/m3.6-synthetic-artifact-layout-validation`
 M3.6 base: `5bb5e8e368ac7b9543b9ffcd511799caa2c737af`
@@ -306,6 +312,23 @@ See [M3.6 package artifact layout](platform/layout-validator.md#m36-package-arti
 for the command, error codes, and limitations, and the
 [M3.6 workflow history](https://github.com/Matt2454/FreeiBoot/actions/workflows/atv2g-reproducible.yml?query=branch%3Aa4linux%2Fm3.6-synthetic-artifact-layout-validation)
 for CI results.
+
+## M3.7 tasks
+
+- [x] Review all six M3 component stages, dependency and licensing records,
+  and the inherited CI evidence.
+- [x] Require complete Python suite execution, verify installed DTC versions,
+  and pin the allowed Ubuntu snapshot signer.
+- [x] Add an M3.6 firmware source and host harness fingerprint checked before
+  compile-only firmware and mocked-storage jobs.
+- [x] Require both independent package replicas to match the reviewed
+  artifact hashes, canonical provenance, and bound synthetic layout reports.
+- [x] Publish a commit-bound CI summary and document remaining limitations
+  and the software-only exit criteria.
+
+The [M3 final review](platform/m3-final-review.md) defines the closeout gate.
+The `m3-validation-summary.json` artifact records the exact tested commit.
+[M3.7 workflow history](https://github.com/Matt2454/FreeiBoot/actions/workflows/atv2g-reproducible.yml?query=branch%3Aa4linux%2Fm3.7-final-ci-provenance-software-validation)
 
 ## Outstanding platform findings
 
