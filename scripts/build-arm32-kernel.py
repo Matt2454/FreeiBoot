@@ -20,6 +20,7 @@ MANIFEST_PATH = ROOT / "docs/platform/kernel-toolchain-provenance.json"
 CONFIG_FRAGMENT = ROOT / "config/kernel/arm32-generic.fragment"
 DEPENDENCY_VERIFIER = ROOT / "scripts/verify-build-dependencies.py"
 ARTIFACT_CHECKER = ROOT / "scripts/check-arm32-artifact.py"
+SOURCE_KEY_FILE = "linux-signing-key.asc"
 BUILD_EPOCH = 1796515200
 BUILD_TIMESTAMP = "2026-12-06 00:00:00 +0000"
 BUILD_USER = "freeiboot-builder"
@@ -123,12 +124,15 @@ def ensure_input(supplied_path, artifact, download_dir):
     return path.resolve()
 
 
-def primary_fingerprint(gnupg_home, signer):
-    env = os.environ.copy()
-    env["GNUPGHOME"] = str(gnupg_home)
-    run_capture(["gpg", "--batch", "--locate-keys", signer], env)
+def primary_fingerprint(env, signer, expected, key_path):
+    if key_path is None:
+        run_capture(["gpg", "--batch", "--locate-keys", signer], env)
+        selector = signer
+    else:
+        run_capture(["gpg", "--batch", "--import", str(key_path)], env)
+        selector = expected
     listing = run_capture(
-        ["gpg", "--batch", "--with-colons", "--fingerprint", signer],
+        ["gpg", "--batch", "--with-colons", "--fingerprint", selector],
         env,
     )
     for line in listing.splitlines():
@@ -138,16 +142,17 @@ def primary_fingerprint(gnupg_home, signer):
     raise BuildError(f"No primary OpenPGP fingerprint was found for {signer}.")
 
 
-def verify_kernel_signature(archive, signature, signature_info, gnupg_home):
+def verify_kernel_signature(archive, signature, signature_info, gnupg_home, key_path=None):
     expected = signature_info["primary_key_fingerprint"].upper()
-    actual = primary_fingerprint(gnupg_home, signature_info["signer"].split("<", 1)[-1].rstrip(" >"))
+    signer = signature_info["signer"].split("<", 1)[-1].rstrip(" >")
+    env = os.environ.copy()
+    env["GNUPGHOME"] = str(gnupg_home)
+    actual = primary_fingerprint(env, signer, expected, key_path)
     if actual != expected:
         raise BuildError(
             f"Kernel signing-key fingerprint mismatch: expected {expected}, got {actual}."
         )
 
-    env = os.environ.copy()
-    env["GNUPGHOME"] = str(gnupg_home)
     try:
         decompressor = subprocess.Popen(
             ["xz", "--decompress", "--stdout", str(archive)],
@@ -155,7 +160,7 @@ def verify_kernel_signature(archive, signature, signature_info, gnupg_home):
             stderr=subprocess.PIPE,
         )
         verifier = subprocess.Popen(
-            ["gpg", "--batch", "--status-fd=1", "--verify", str(signature), "-"],
+            ["gpg", "--batch", "--no-auto-key-retrieve", "--status-fd=1", "--verify", str(signature), "-"],
             stdin=decompressor.stdout,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -182,6 +187,14 @@ def verify_kernel_signature(archive, signature, signature_info, gnupg_home):
         raise BuildError(
             f"Linux archive did not verify with the pinned primary key {expected}."
         )
+
+
+def export_source_key(gnupg_home, fingerprint, destination):
+    env = {**os.environ, "GNUPGHOME": str(gnupg_home)}
+    key = run_capture(["gpg", "--batch", "--armor", "--export", fingerprint], env)
+    if not key.startswith("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"):
+        raise BuildError("Could not export the verified Linux release public key.")
+    destination.write_text(key + "\n", encoding="ascii", newline="\n")
 
 
 def extract_archive(archive, destination):
@@ -348,9 +361,13 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path, help="new output directory outside this repository")
     parser.add_argument("--source-archive", type=Path, help="use a previously downloaded kernel archive")
     parser.add_argument("--source-signature", type=Path, help="use a previously downloaded kernel signature")
+    parser.add_argument("--source-key", type=Path, help="use a local release public key without WKD lookup")
     parser.add_argument("--toolchain-archive", type=Path, help="use a previously downloaded Arm toolchain archive")
+    parser.add_argument("--prepare-inputs", action="store_true", help="fetch and verify inputs without building")
     parser.add_argument("--jobs", type=positive_integer, default=2, help="parallel make jobs (default: 2)")
     args = parser.parse_args(argv)
+    if args.prepare_inputs and any((args.source_archive, args.source_signature, args.source_key, args.toolchain_archive)):
+        parser.error("--prepare-inputs fetches a complete input set and cannot accept input paths")
 
     output = args.output.expanduser().resolve()
     if not output_path_is_safe(output):
@@ -361,12 +378,14 @@ def main(argv=None):
         return 2
 
     try:
-        for executable in ("make", "tar", "xz", "gpg", "bc", "bison", "flex", "openssl"):
+        tools = ("xz", "gpg") if args.prepare_inputs else ("make", "tar", "xz", "gpg", "bc", "bison", "flex", "openssl")
+        for executable in tools:
             if shutil.which(executable) is None:
                 raise BuildError(f"Required host dependency is missing: {executable}")
         output.mkdir(parents=True)
-        downloads = output / "downloads"
-        downloads.mkdir()
+        downloads = output if args.prepare_inputs else output / "downloads"
+        if not args.prepare_inputs:
+            downloads.mkdir()
 
         run_capture([sys.executable, str(DEPENDENCY_VERIFIER)])
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -398,8 +417,15 @@ def main(argv=None):
             signature_path,
             kernel["signature"],
             gnupg_home,
+            args.source_key,
         )
+        if args.prepare_inputs:
+            fingerprint = kernel["signature"]["primary_key_fingerprint"]
+            export_source_key(gnupg_home, fingerprint, output / SOURCE_KEY_FILE)
         shutil.rmtree(gnupg_home)
+        if args.prepare_inputs:
+            print(f"Verified offline inputs: {output}")
+            return 0
 
         source_extract = output / "source"
         toolchain_extract = output / "toolchain"

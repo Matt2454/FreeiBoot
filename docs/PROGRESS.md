@@ -2,6 +2,11 @@
 
 ## Current milestone
 
+**M3.5 — Reproducible Offline Artifact Package.**
+Branch: `a4linux/m3.5-reproducible-offline-artifact-package`
+M3.5 base: `d5a3f8abdecaaa855856b55bca7c189d5177d248`
+M3.5 scope: separate validation-only artifacts and canonical provenance.
+
 **M3.4 — Deterministic Initramfs: implementation and local verification complete.**
 Branch: `a4linux/m3.4-deterministic-initramfs`
 M3.4 base: `042f1fe88a485c5890636c0025f0fc6a5030c98f`
@@ -262,6 +267,22 @@ hashes, licensing, commands, and limitations, and the
 for replica and regression results. The fixture contains no executable or
 device-specific content and is never executed. Package assembly starts in
 M3.5.
+
+## M3.5 tasks
+
+- [x] Add an input preparation mode that verifies archives and exports the
+  pinned Linux release public key for subsequent offline verification.
+- [x] Build the three existing components from staged inputs in a clean
+  workspace and independently inspect the resulting files.
+- [x] Emit canonical provenance with sizes, SHA-256 hashes, dependency pins,
+  observed tool identities, and licensing.
+- [x] Add byte-for-byte package comparison and eight integration tests.
+- [x] Integrate the package path and normalized manifest comparison into the
+  existing independent CI replicas.
+
+See [the M3.5 package guide](platform/reproducible-offline-artifact-package.md)
+for offline commands, component identities, limitations, and the CI results
+link. Physical layout and payload placement remain outside M3.5.
 
 ## Outstanding platform findings
 

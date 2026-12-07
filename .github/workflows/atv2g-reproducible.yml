@@ -109,6 +109,9 @@ jobs:
       - name: Run synthetic initramfs validation tests
         run: python3 -m unittest discover -s tests/initramfs -v
 
+      - name: Run offline artifact package integration tests
+        run: python3 -m unittest discover -s tests/offline_package -v
+
   kernel-build:
     name: Clean generic ARM32 kernel build (${{ matrix.replica }})
     runs-on: ubuntu-24.04
@@ -163,42 +166,25 @@ jobs:
       - name: Run synthetic Device Tree validation tests
         run: python3 -m unittest discover -s tests/device_tree -v
 
-      - name: Build and inspect verified generic ARM32 vmlinux
-        run: python3 scripts/build-arm32-kernel.py --output "$RUNNER_TEMP/kernel-${{ matrix.replica }}" --jobs 2
+      - name: Stage and verify pinned offline kernel inputs
+        run: python3 scripts/build-arm32-kernel.py --prepare-inputs --output "$RUNNER_TEMP/package-inputs"
 
-      - name: Build and validate synthetic DTB
-        run: python3 scripts/build-synthetic-dtb.py --output "$RUNNER_TEMP/synthetic-dtb-${{ matrix.replica }}"
-
-      - name: Build and independently validate synthetic initramfs
-        shell: bash
+      - name: Build and validate the three separate artifacts offline
         run: |
-          python3 - <<'PY'
-          import json
-          import platform
-          from pathlib import Path
-
-          manifest = json.loads(Path("docs/platform/kernel-toolchain-provenance.json").read_text())
-          expected = manifest["python_runtime"]["version"]
-          actual = platform.python_version()
-          if platform.python_implementation() != "CPython" or actual != expected:
-              raise SystemExit(f"Expected CPython {expected}, found {platform.python_implementation()} {actual}.")
-          PY
-          output="$RUNNER_TEMP/synthetic-initramfs-${{ matrix.replica }}"
-          mkdir "$output"
-          python3 scripts/synthetic-initramfs.py build --output "$output/synthetic-validation.cpio" > "$output/build-report.json"
-          python3 scripts/synthetic-initramfs.py validate "$output/synthetic-validation.cpio" > "$output/validation-report.json"
-          diff -u "$output/build-report.json" "$output/validation-report.json"
+          python3 scripts/build-offline-artifact-package.py build \
+            --inputs "$RUNNER_TEMP/package-inputs" \
+            --output "$RUNNER_TEMP/package-${{ matrix.replica }}" --jobs 2
 
       - name: Upload kernel build reports (no kernel binary)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: kernel-build-${{ matrix.replica }}
           path: |
-            ${{ runner.temp }}/kernel-${{ matrix.replica }}/build-report.json
-            ${{ runner.temp }}/kernel-${{ matrix.replica }}/arm32-artifact-identity.json
-            ${{ runner.temp }}/kernel-${{ matrix.replica }}/effective-config.txt
-            ${{ runner.temp }}/kernel-${{ matrix.replica }}/elf-inspection.txt
-            ${{ runner.temp }}/kernel-${{ matrix.replica }}/build.log
+            ${{ runner.temp }}/package-${{ matrix.replica }}/reports/kernel/build-report.json
+            ${{ runner.temp }}/package-${{ matrix.replica }}/reports/kernel/arm32-artifact-identity.json
+            ${{ runner.temp }}/package-${{ matrix.replica }}/reports/kernel/effective-config.txt
+            ${{ runner.temp }}/package-${{ matrix.replica }}/reports/kernel/elf-inspection.txt
+            ${{ runner.temp }}/package-${{ matrix.replica }}/reports/kernel/build.log
           if-no-files-found: error
           retention-days: 7
 
@@ -206,7 +192,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: synthetic-dtb-${{ matrix.replica }}
-          path: ${{ runner.temp }}/synthetic-dtb-${{ matrix.replica }}/build-report.json
+          path: ${{ runner.temp }}/package-${{ matrix.replica }}/reports/dtb/build-report.json
           if-no-files-found: error
           retention-days: 7
 
@@ -214,7 +200,15 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: synthetic-initramfs-${{ matrix.replica }}
-          path: ${{ runner.temp }}/synthetic-initramfs-${{ matrix.replica }}/build-report.json
+          path: ${{ runner.temp }}/package-${{ matrix.replica }}/reports/initramfs/build-report.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload package provenance only
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: offline-package-${{ matrix.replica }}
+          path: ${{ runner.temp }}/package-${{ matrix.replica }}/artifacts/provenance.json
           if-no-files-found: error
           retention-days: 7
 
@@ -334,6 +328,23 @@ jobs:
           )
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary_file:
               summary_file.write(summary)
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: offline-package-*
+          path: ${{ runner.temp }}/offline-package-replicas
+          merge-multiple: false
+
+      - name: Compare canonical package provenance
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/offline-package-replicas"
+          a="$root/offline-package-a/provenance.json"
+          b="$root/offline-package-b/provenance.json"
+          cmp "$a" "$b"
+          sha256sum "$a" "$b"
+          manifest_hash=$(sha256sum "$a")
+          printf '\n## Offline artifact package\n\n- Matching canonical manifest SHA-256: %s\n' "${manifest_hash%% *}" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Clean ARM build (${{ matrix.replica }})
