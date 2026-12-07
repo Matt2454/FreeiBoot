@@ -93,7 +93,13 @@ CONFIG_LOCALVERSION="-m3.2-generic"
     def test_build_metadata_is_fixed_and_utc(self):
         with patch.dict(
             os.environ,
-            {"MAKEFLAGS": "-j99", "KCFLAGS": "-DBAD", "CC": "host-cc", "KBUILD_BUILD_ID": "random"},
+            {
+                "MAKEFLAGS": "-j99",
+                "KCFLAGS": "-DBAD",
+                "CC": "host-cc",
+                "RUSTC": "host-rustc",
+                "KBUILD_BUILD_ID": "random",
+            },
         ):
             env = BUILD.build_environment(Path("/tmp/toolchain/bin"))
         self.assertEqual(env["SOURCE_DATE_EPOCH"], "1796515200")
@@ -103,6 +109,7 @@ CONFIG_LOCALVERSION="-m3.2-generic"
         self.assertEqual(env["CROSS_COMPILE"], "arm-none-linux-gnueabihf-")
         self.assertEqual(env["CC"], "arm-none-linux-gnueabihf-gcc")
         self.assertEqual(env["HOSTCC"], "gcc")
+        self.assertEqual(env["RUSTC"], "/usr/bin/false")
         self.assertNotIn("MAKEFLAGS", env)
         self.assertNotIn("KCFLAGS", env)
         self.assertNotIn("KBUILD_BUILD_ID", env)

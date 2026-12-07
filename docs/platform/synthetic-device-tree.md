@@ -103,21 +103,36 @@ local `.config` again hashes to
 `e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`, matching
 the M3.2 local report. This reproduces the local side of the discrepancy.
 
-The recorded host environments were not identical: local reported GCC 15.2.0,
-binutils 2.46, and Make 4.4.1, while CI reported GCC 13.3.0, binutils 2.42,
-and Make 4.3. The build intentionally sets `HOSTCC=gcc` and runs Kconfig
-`allnoconfig`/`olddefconfig`, so host-side Kconfig capability probes are a
-plausible source of variation. This is an inference, not a confirmed cause:
-the M3.2 run retained only the configuration hashes, not the generated
-`.config` files, and identical `vmlinux` hashes do not prove the configs were
-equivalent.
+The line-by-line comparison found exactly these differences:
 
-M3.3 updates the host build report upload to retain each generated
-`effective-config.txt` alongside the CI report, allowing subsequent
-line-by-line comparison. The retained files are short-lived CI diagnostics,
-not checked-in configuration or a platform config. Until an actual diff
-identifies the changed symbol(s), the root cause remains unresolved and no
-claim is made that the local and CI effective configurations are identical.
+| Config fields | Local | CI |
+| --- | --- | --- |
+| `CONFIG_RUSTC_VERSION` | `0` | `110001` (Rust `1.100.1`) |
+| `CONFIG_RUSTC_LLVM_VERSION` | `0` | `230105` (LLVM `23.1.5`) |
+| Six `CONFIG_RUSTC_HAS_*` feature flags | unset | `y` |
+
+This root cause is source-verified in the pinned Linux source
+`v6.18.67`, commit `18432203ad73e7a43af5a25973d8c8f0746a8121`:
+`init/Kconfig:63` and `:81` define version symbols using Rust compiler
+probes; `scripts/Kconfig.include:74–75` calls
+`scripts/rustc-version.sh` and `scripts/rustc-llvm-version.sh`;
+`init/Kconfig:155–171` derives the six feature flags from Rust version
+thresholds; and the top-level `Makefile:539` defaults `RUSTC` to `rustc`.
+The local environment has no `rustc`; the CI-generated values prove that the
+hosted runner found and queried Rust 1.100.1/LLVM 23.1.5. The generated ARM
+configs do not enable `CONFIG_RUST`, and `Kbuild:103` only adds the kernel
+`rust/` subtree when `CONFIG_RUST` is enabled. Thus this ambient host compiler
+changed metadata and Rust capability symbols, but did not change the generic
+ARM kernel binary. Both environments produced identical `vmlinux` SHA-256
+`9ad76e5a942b03101e65875baf6d620c2b33b2d9637efe01b392fcca053dd5df`.
+
+M3.3 fixes the unnecessary host input by setting `RUSTC=/usr/bin/false` in
+the generic kernel build environment, overriding a runner-installed Rust
+compiler. A local Kconfig rerun with this setting retains the local hash
+`e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. The
+final M3.3 CI run will verify the same hash on both independent hosted
+replicas. Uploaded `effective-config.txt` files are short-lived CI
+diagnostics, not checked-in or platform-specific configuration.
 
 ## Boundary
 

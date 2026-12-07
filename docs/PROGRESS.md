@@ -193,9 +193,10 @@ The generated ELF is ELF32 little-endian ARM `ET_EXEC`, EABI5, with entry
 `0xc0008000`; that is a generic linked address, not an Apple TV physical load
 address. The final clean replicas took 65.971 s and 65.000 s.
 CI also passed both independent kernel builds at the same `vmlinux` size and
-SHA-256; their effective config hash differs from local and remains
-unexplained. All CI jobs passed, including existing firmware compile-only
-replicas and mocked-storage regressions. No binaries were committed.
+SHA-256. M3.3 subsequently identified ambient Rust compiler detection as the
+source of the local-versus-CI effective config hash difference and now
+overrides that unused probe; final M3.3 CI checks the corrected config hash.
+No binaries were committed.
 
 ## M3.3 tasks
 
@@ -204,6 +205,7 @@ replicas and mocked-storage regressions. No binaries were committed.
 - [x] Pin DTC 1.7.0 and exact Ubuntu snapshot package/runtime versions and SHA-256 values; verify hashes against downloaded package archives.
 - [x] Add deterministic FDT v17 compilation, a structural/scope validator, machine-readable results, and positive/negative tests.
 - [x] Add two independent CI DTB builds and hash comparison; retain generated kernel `.config` files in CI reports for the outstanding configuration-hash investigation.
+- [x] Trace the M3.2 config difference to Rust host-tool detection and explicitly disable the unused Rust probe for the generic ARM build.
 - [x] Build two independent local DTBs and compare their hashes.
 - [ ] Run the complete regression and two ARM build replicas through CI on the final commit, then record the result.
 - [x] Preserve scope: no Apple TV nodes, addresses, interrupt mappings, peripheral definitions, firmware behavior, hardware, or boot handoff.
@@ -221,12 +223,13 @@ reserved ranges, and `deployable: false`. See
 [`synthetic-device-tree.md`](platform/synthetic-device-tree.md) for evidence
 and limitations.
 
-The M3.2 local-versus-CI effective configuration hashes remain different. The
-recorded host compiler/linker/Make versions differ and host Kconfig capability
-probes are a plausible source, but this is unconfirmed because the original
-generated `.config` files were not retained. M3.3 retains the full generated
-configs in short-lived CI artifacts for direct follow-up comparison; no
-root-cause claim is made before that evidence is compared.
+The M3.2 config diff contains only Rust version and Rust capability metadata:
+local detected no `rustc`, while CI detected Rust 1.100.1/LLVM 23.1.5.
+Pinned Linux source paths and symbols are recorded in
+[`synthetic-device-tree.md`](platform/synthetic-device-tree.md). The generic
+kernel build now sets `RUSTC=/usr/bin/false`; local Kconfig again hashes to the
+M3.2 local value. Final M3.3 CI is pending confirmation that both CI replicas
+now match that hash.
 
 ## Outstanding platform findings
 

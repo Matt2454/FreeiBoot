@@ -182,13 +182,29 @@ reported effective `.config` SHA-256
 `2c5f7db234c714fa746a001d3cc1c7f6c1fd3fa0a5695a016dbb40c955ce90c1`,
 whereas the two local replicas reported
 `e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`.
-The pinned source and config fragment hashes match across environments and
-the kernel ELF hash matches, but the effective config hash difference is
-unresolved. The retained CI artifact contains the config hash, not the full
-generated `.config`; do not assume why the generated configs differ. The
-reports show different host tool versions, and the hosted VM image is
-mutable, so this is not a claim of fully hermetic cross-environment
-reproducibility.
+M3.3 retained both full generated configs. Their line diff established that the
+only differences were Rust compiler metadata:
+`CONFIG_RUSTC_VERSION`, `CONFIG_RUSTC_LLVM_VERSION`, and the six
+`CONFIG_RUSTC_HAS_*` feature flags. The CI config reports Rust 1.100.1 and
+LLVM 23.1.5; the local host has no `rustc`, yielding zero versions and no
+feature flags. The pinned source at commit
+`18432203ad73e7a43af5a25973d8c8f0746a8121` verifies the mechanism:
+[`init/Kconfig`, `RUSTC_VERSION` and `RUSTC_LLVM_VERSION`](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/init/Kconfig?h=v6.18.67)
+read the compiler version, and `RUSTC_HAS_*` symbols at `init/Kconfig:155–171`
+derive from that version. `scripts/Kconfig.include` invokes
+`scripts/rustc-version.sh` and `scripts/rustc-llvm-version.sh`, and the top
+level `Makefile` defaults `RUSTC` to `rustc`. `Kbuild` adds `rust/` only when
+`CONFIG_RUST` is enabled; Rust support is not enabled in these generic ARM
+configs. The availability of Rust on the hosted runner, not the ARM compiler
+or source/config-fragment mismatch, caused the config-hash difference.
+
+The host build script now fixes `RUSTC=/usr/bin/false` for this generic
+non-Rust build, overriding ambient runner software. Re-running local Kconfig
+with that setting reproduces the local hash
+`e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. M3.3's
+final CI run checks whether the two hosted replicas now produce that same
+effective config hash. The hosted runner image remains mutable, so this fix
+does not make the overall build fully hermetic.
 
 ## Limitations and non-claims
 
@@ -202,5 +218,6 @@ reproducibility.
 - No firmware, physical hardware, persistent storage, NAND, or Linux boot
   handoff was accessed or activated; the Apple TV 2G handoff remains disabled.
 - Local replicas match on one host, and the two CI replicas match on their
-  independent runners. The differing local/CI effective config hashes remain
-  unexplained; the hosted VM image is not immutable.
+  independent runners. M3.3 identified ambient Rust compiler detection as the
+  initial cross-environment config difference and disables that unused probe
+  for the generic build; final CI comparison is pending.
