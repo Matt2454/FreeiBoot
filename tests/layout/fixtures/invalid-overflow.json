@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "profile": "synthetic",
+  "address_bits": 32,
+  "regions": [
+    {
+      "name": "overflowing-ram",
+      "space": "physical",
+      "start": "0xFFFFF000",
+      "size": "0x2000",
+      "kind": "memory",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    }
+  ],
+  "reservations": [],
+  "elf_images": []
+}

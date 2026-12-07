@@ -1,0 +1,123 @@
+# Offline synthetic memory-layout validator
+
+## Purpose and safety boundary
+
+[`../../scripts/validate-memory-layout.py`](../../scripts/validate-memory-layout.py)
+checks synthetic memory regions, reservations, and ELF `PT_LOAD` segments. It
+is a host-side audit utility; it does not change firmware, create a boot
+payload, access hardware, flash storage, or perform NAND operations.
+
+The input format is deliberately synthetic-only. `profile` and every evidence
+field must be `synthetic`; unknown, unverified, source-only, externally
+documented, and hardware-verified labels are rejected. There is no
+`--allow-unverified` option, and unknown configuration fields are errors.
+Consequently, a passing result establishes only that the supplied synthetic
+ranges are internally consistent. It does not validate any Apple A4 or Apple
+TV 2G address, RAM extent, reservation, ELF load address, or hardware behavior.
+
+The existing source audit describes a RAM interval of
+`[0x40000000, 0x50000000)`, but does not verify its physical placement or
+usable extent on Apple TV 2G. Link addresses, source constants, and the
+firmware's ELF are not hardware evidence. The validator and example
+configurations do not import those values. See
+[`memory-map.md`](./memory-map.md),
+[`arm-startup.md`](./arm-startup.md), and
+[`linux-boot-requirements.md`](./linux-boot-requirements.md) for the recorded
+limitations and unresolved prerequisites.
+
+## Run
+
+The validator uses only the Python standard library:
+
+```sh
+python3 scripts/validate-memory-layout.py tests/layout/fixtures/valid-synthetic.json
+python3 -m unittest discover -s tests/layout -v
+```
+
+The command prints a JSON report to standard output. Exit status is `0` for a
+valid synthetic layout, `1` when validation rejects the configuration, and
+`2` when the configuration file cannot be read or parsed. The report uses
+`schema_version: 1`, a boolean `valid`, structured `errors` (stable `code`,
+`location`, and `message` fields), normalized `elf_images`/segment metadata,
+and a `summary`. No warnings or success-shaped fallback are emitted.
+
+## Configuration schema
+
+The root object has these fields:
+
+| Field | Requirement |
+| --- | --- |
+| `schema_version` | Integer `1`. |
+| `profile` | Must be `synthetic`; hardware profiles are rejected. |
+| `address_bits` | `32` or `64`; sets the exclusive end limit for physical and virtual ranges. |
+| `regions` | Array of named `physical` or `virtual` regions. Each has `start`, non-zero `size`, `kind` (`memory` or `window`), power-of-two `alignment`, and `evidence: "synthetic"`. |
+| `reservations` | Array of named, non-zero ranges. Each has a `space`, `start`, `size`, `within` parent-region name, power-of-two `alignment`, and `evidence: "synthetic"`. |
+| `elf_images` | Array of synthetic ELF metadata. Each image either references a local ELF `path`, or embeds `file_size` and `segments`; each has `evidence: "synthetic"`. |
+| `assumptions` | Optional array of `{ "name": "...", "status": "synthetic" }`; every other status is rejected. |
+
+Integers may be JSON non-negative integers or decimal/`0x` strings. Booleans,
+negative values, floats, and values greater than unsigned 64-bit are invalid.
+Ranges are half-open: `[start, start + size)`. An exclusive end exactly equal
+to `2 ** address_bits` is valid; arithmetic beyond it is an overflow.
+
+Embedded segment entries and normalized parser results use these fields:
+
+| Field | Address-space meaning |
+| --- | --- |
+| `file_offset` | Byte offset in the named ELF image; bounded by that image's file size. |
+| `file_size` | Number of bytes occupied in the ELF file. |
+| `virtual_address` | Start of the segment's virtual memory range. |
+| `physical_address` | Start of its physical memory range; required rather than inferred from the virtual address. |
+| `memory_size` | Size of the virtual and physical ranges, including zero-filled bytes. Must be at least `file_size`. |
+| `alignment` | ELF `p_align`; zero/one means no alignment requirement, otherwise a power of two. The ELF congruence rule `p_vaddr % p_align == p_offset % p_align` is checked. |
+
+Each segment must fit exactly one declared region in both physical and virtual
+spaces and must not intersect a reservation in either space. Regions are
+container bounds; a reservation contained by its named region is an expected
+overlay, not a conflict. Regions in the same address space may not overlap;
+reservations may not overlap each other. Load segments may not overlap in
+physical or virtual memory, and file ranges may not overlap within one ELF
+image. Equal numeric ranges in different address spaces are independent.
+
+For `path` images, the validator reads ELF32 or ELF64 program headers
+(little- or big-endian) using the standard library and validates `PT_LOAD`
+entries. Paths are resolved relative to the configuration file. The tool does
+not execute, load, or modify the ELF file. Embedded segment metadata supports
+small text-only fixtures without committing generated binary files.
+
+## Synthetic examples and tests
+
+[`tests/layout/fixtures/valid-synthetic.json`](../../tests/layout/fixtures/valid-synthetic.json)
+demonstrates separate physical, virtual, and file-offset ranges. The
+[`invalid-unknown-hardware.json`](../../tests/layout/fixtures/invalid-unknown-hardware.json),
+[`invalid-overlap.json`](../../tests/layout/fixtures/invalid-overlap.json),
+and [`invalid-overflow.json`](../../tests/layout/fixtures/invalid-overflow.json)
+fixtures demonstrate fail-closed evidence handling and representative invalid
+layouts. The tests additionally exercise ELF32/ELF64 parsing, address-space
+separation, containment, alignment, file bounds, segment/reservation
+collisions, malformed inputs, machine-readable output, and CLI exit statuses.
+ELF parser test files are generated in temporary directories and are not
+committed.
+
+The existing workflow runs the focused layout tests and validates the passing
+synthetic example independently of the mocked-storage regressions and ARM
+build jobs.
+
+## Validation dependency graph
+
+```mermaid
+flowchart TD
+    SCOPE["Synthetic profile and evidence gate"] --> SCHEMA["Strict schema and integer parsing"]
+    SCHEMA --> REGIONS["Physical/virtual region bounds, alignment, and overlap"]
+    SCHEMA --> RES["Reservation containment and overlap"]
+    SCHEMA --> ELF["ELF32/ELF64 PT_LOAD metadata"]
+    REGIONS --> SEG["File/virtual/physical segment bounds"]
+    RES --> SEG
+    ELF --> SEG
+    SEG --> RESULT["Machine-readable JSON report and exit status"]
+```
+
+The validator does not resolve missing platform facts. Physical RAM placement,
+usable memory extent, hardware carveouts, DMA ownership, and a Linux handoff
+contract remain prerequisites; a synthetic pass is not evidence that these
+unknowns are resolved.

@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "profile": "synthetic",
+  "address_bits": 32,
+  "regions": [
+    {
+      "name": "synthetic-ram",
+      "space": "physical",
+      "start": "0x10000000",
+      "size": "0x100000",
+      "kind": "memory",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    },
+    {
+      "name": "synthetic-kernel-window",
+      "space": "virtual",
+      "start": "0xC0000000",
+      "size": "0x100000",
+      "kind": "window",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    }
+  ],
+  "reservations": [
+    {
+      "name": "synthetic-table",
+      "space": "physical",
+      "start": "0x10008000",
+      "size": "0x1000",
+      "within": "synthetic-ram",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    }
+  ],
+  "elf_images": [
+    {
+      "name": "synthetic-kernel",
+      "evidence": "synthetic",
+      "file_size": "0x8000",
+      "segments": [
+        {
+          "type": "PT_LOAD",
+          "file_offset": "0x1000",
+          "file_size": "0x2000",
+          "virtual_address": "0xC0001000",
+          "physical_address": "0x10001000",
+          "memory_size": "0x3000",
+          "alignment": "0x1000"
+        },
+        {
+          "type": "PT_LOAD",
+          "file_offset": "0x4000",
+          "file_size": "0x1000",
+          "virtual_address": "0xC0005000",
+          "physical_address": "0x10005000",
+          "memory_size": "0x2000",
+          "alignment": "0x1000"
+        }
+      ]
+    }
+  ]
+}

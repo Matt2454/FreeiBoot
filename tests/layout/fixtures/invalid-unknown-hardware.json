@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "profile": "synthetic",
+  "address_bits": 32,
+  "assumptions": [
+    {
+      "name": "board RAM base",
+      "status": "unknown"
+    }
+  ],
+  "regions": [
+    {
+      "name": "synthetic-ram",
+      "space": "physical",
+      "start": "0x10000000",
+      "size": "0x100000",
+      "kind": "memory",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    }
+  ],
+  "reservations": [],
+  "elf_images": []
+}

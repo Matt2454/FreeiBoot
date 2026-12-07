@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "profile": "synthetic",
+  "address_bits": 32,
+  "regions": [
+    {
+      "name": "ram-a",
+      "space": "physical",
+      "start": "0x10000000",
+      "size": "0x100000",
+      "kind": "memory",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    },
+    {
+      "name": "ram-b",
+      "space": "physical",
+      "start": "0x10080000",
+      "size": "0x1000",
+      "kind": "memory",
+      "alignment": "0x1000",
+      "evidence": "synthetic"
+    }
+  ],
+  "reservations": [],
+  "elf_images": []
+}
