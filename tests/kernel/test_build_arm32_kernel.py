@@ -114,6 +114,12 @@ CONFIG_LOCALVERSION="-m3.2-generic"
         self.assertNotIn("KCFLAGS", env)
         self.assertNotIn("KBUILD_BUILD_ID", env)
 
+    def test_every_kbuild_target_overrides_ambient_rustc(self):
+        for target in ("allnoconfig", "olddefconfig", "vmlinux"):
+            with self.subTest(target=target):
+                command = BUILD.make_command(Path("/tmp/linux"), Path("/tmp/build"), target)
+                self.assertIn("RUSTC=/usr/bin/false", command)
+
 
 if __name__ == "__main__":
     unittest.main()

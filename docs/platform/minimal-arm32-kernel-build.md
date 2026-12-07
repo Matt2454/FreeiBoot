@@ -198,9 +198,10 @@ level `Makefile` defaults `RUSTC` to `rustc`. `Kbuild` adds `rust/` only when
 configs. The availability of Rust on the hosted runner, not the ARM compiler
 or source/config-fragment mismatch, caused the config-hash difference.
 
-The host build script now fixes `RUSTC=/usr/bin/false` for this generic
-non-Rust build, overriding ambient runner software. Re-running local Kconfig
-with that setting reproduces the local hash
+The host build script now passes `RUSTC=/usr/bin/false` on every Kbuild
+command line for this generic non-Rust build, overriding the top-level
+Makefile's normal `RUSTC=rustc` assignment and ambient runner software.
+Re-running local Kconfig with that command-line setting reproduces the local hash
 `e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. M3.3's
 final CI run checks whether the two hosted replicas now produce that same
 effective config hash. The hosted runner image remains mutable, so this fix

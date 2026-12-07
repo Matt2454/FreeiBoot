@@ -215,7 +215,7 @@ harness, 10 DTB, and all 5 mocked-storage test suites pass. DTC package
 `1.7.0-2build1`, `libfdt1` package
 `1.7.0-2build1`, and `libyaml-0-2` package `0.2.5-1build1` were selected
 from the pinned, signed Noble snapshot; downloaded package hashes match the
-machine-readable provenance manifest. Nine positive/negative DTB tests pass.
+machine-readable provenance manifest. Ten positive/negative DTB tests pass.
 Two independent 130-byte DTBs match at SHA-256
 `a8792e0a620b43f39ca80e670b4962b76c58e82a547b9baed4b91d36b6764841`.
 The machine-readable validator confirms FDT v17, only `/` and `/chosen`, no
@@ -227,9 +227,9 @@ The M3.2 config diff contains only Rust version and Rust capability metadata:
 local detected no `rustc`, while CI detected Rust 1.100.1/LLVM 23.1.5.
 Pinned Linux source paths and symbols are recorded in
 [`synthetic-device-tree.md`](platform/synthetic-device-tree.md). The generic
-kernel build now sets `RUSTC=/usr/bin/false`; local Kconfig again hashes to the
-M3.2 local value. Final M3.3 CI is pending confirmation that both CI replicas
-now match that hash.
+kernel build passes `RUSTC=/usr/bin/false` on every Kbuild command line; local
+Kconfig again hashes to the M3.2 local value. Final M3.3 CI is pending
+confirmation that both CI replicas now match that hash.
 
 ## Outstanding platform findings
 

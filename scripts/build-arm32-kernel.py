@@ -25,6 +25,7 @@ BUILD_TIMESTAMP = "2026-12-06 00:00:00 +0000"
 BUILD_USER = "freeiboot-builder"
 BUILD_HOST = "generic-arm32"
 BUILD_VERSION = "1"
+RUSTC_DISABLED = "/usr/bin/false"
 CHUNK_SIZE = 1024 * 1024
 PLATFORM_CONFIG_RE = re.compile(r"^config\s+(ARCH_[A-Z0-9_]+|MACH_[A-Z0-9_]+)\s*$")
 
@@ -314,7 +315,7 @@ def build_environment(toolchain_bin):
             "HOSTCC": "gcc",
             "HOSTCXX": "g++",
             "HOSTLD": "ld",
-            "RUSTC": "/usr/bin/false",
+            "RUSTC": RUSTC_DISABLED,
             "SOURCE_DATE_EPOCH": str(BUILD_EPOCH),
             "KBUILD_BUILD_TIMESTAMP": BUILD_TIMESTAMP,
             "KBUILD_BUILD_USER": BUILD_USER,
@@ -327,6 +328,19 @@ def build_environment(toolchain_bin):
         }
     )
     return env
+
+
+def make_command(source_root, build_dir, *arguments):
+    return [
+        "make",
+        "--no-print-directory",
+        "-C",
+        str(source_root),
+        f"O={build_dir}",
+        "ARCH=arm",
+        f"RUSTC={RUSTC_DISABLED}",
+        *arguments,
+    ]
 
 
 def main(argv=None):
@@ -412,29 +426,21 @@ def main(argv=None):
         env = build_environment(toolchain_bin)
         started = time.monotonic()
         run_logged(
-            [
-                "make",
-                "--no-print-directory",
-                "-C",
-                str(source_root),
-                f"O={build_dir}",
-                "ARCH=arm",
+            make_command(
+                source_root,
+                build_dir,
                 f"KCONFIG_ALLCONFIG={CONFIG_FRAGMENT}",
                 "allnoconfig",
-            ],
+            ),
             env,
             log_path,
         )
         run_logged(
-            [
-                "make",
-                "--no-print-directory",
-                "-C",
-                str(source_root),
-                f"O={build_dir}",
-                "ARCH=arm",
+            make_command(
+                source_root,
+                build_dir,
                 "olddefconfig",
-            ],
+            ),
             env,
             log_path,
         )
@@ -443,15 +449,12 @@ def main(argv=None):
         platform_symbols = extract_platform_symbols(source_root)
         validate_kernel_config(config_text, platform_symbols)
         run_logged(
-            [
-                "make",
-                "--no-print-directory",
-                "-C",
-                str(source_root),
-                f"O={build_dir}",
+            make_command(
+                source_root,
+                build_dir,
                 f"-j{args.jobs}",
                 "vmlinux",
-            ],
+            ),
             env,
             log_path,
         )

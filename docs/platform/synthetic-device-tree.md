@@ -126,9 +126,11 @@ changed metadata and Rust capability symbols, but did not change the generic
 ARM kernel binary. Both environments produced identical `vmlinux` SHA-256
 `9ad76e5a942b03101e65875baf6d620c2b33b2d9637efe01b392fcca053dd5df`.
 
-M3.3 fixes the unnecessary host input by setting `RUSTC=/usr/bin/false` in
-the generic kernel build environment, overriding a runner-installed Rust
-compiler. A local Kconfig rerun with this setting retains the local hash
+M3.3 fixes the unnecessary host input by passing
+`RUSTC=/usr/bin/false` on each Kbuild command line; this is necessary because
+the top-level Makefile itself assigns `RUSTC=rustc`, which would override an
+environment-only setting. This bypasses the runner-installed Rust compiler.
+A local Kconfig rerun with the command-line override retains the local hash
 `e6a5cb5f870117204f0c09860ad81c359cbe813e63dcd5c30c28898cdce9023c`. The
 final M3.3 CI run will verify the same hash on both independent hosted
 replicas. Uploaded `effective-config.txt` files are short-lived CI
