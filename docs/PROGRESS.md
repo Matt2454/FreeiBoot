@@ -2,8 +2,9 @@
 
 ## Current milestone
 
-**M2.5 — Complete Peripheral Inventory: source-audit deliverables and software validation complete.**
+**M2.6 — Linux Driver Compatibility Audit: documentation and software validation complete.**
 Branch: `a4linux/m2-platform-audit`
+M2.6 source snapshot: `2ec668a75d46b3e2b0e7088f2be70498e8cb5142`
 M2.1 base: `8acbb07`
 M2.2 base: `526af0e3548126237f701b49f1730cead048a79e`
 M2.3 base: `b19c5ca50c9885f688b998b36138e06cc05d0157`
@@ -78,6 +79,20 @@ Scope: offline source analysis and software-only validation. No hardware interac
 - [x] Validate CSV shapes, source paths, source commit IDs, and documentation whitespace.
 - [x] Keep the milestone audit-only; do not activate USB, SDIO, MCU, NAND, or Linux handoff paths.
 
+## M2.6 tasks
+
+- [x] Read repository instructions, roadmap/progress, and existing platform audits.
+- [x] Compare A4 source-described peripherals with upstream Linux ARM32 drivers and Device Tree bindings; distinguish driver existence from A4 compatibility.
+- [x] Prioritize the interrupt controller, timer, UART, clocks, and pinctrl; assess USB, Ethernet, display, and SDIO candidates.
+- [x] Record exact upstream stable revisions, source paths, SPDX license identifiers, A4 source provenance, adaptation needs, and new-driver requirements.
+- [x] Recommend a supported Linux LTS series and document its support-window rationale.
+- [x] Add the driver implementation dependency graph and unresolved prerequisite list.
+- [x] Document FreeiBoot/Linux licensing constraints and per-file license review requirements.
+- [x] Run all existing mocked-storage regressions; all five suites pass.
+- [x] Run two independent reproducible ARM builds; ELF and flat-image outputs match.
+- [x] Validate driver-map CSV shape and documentation whitespace.
+- [x] Keep changes audit-only; do not implement drivers, alter boot behavior, access hardware, enable the legacy handoff, or perform NAND operations.
+
 ## Outstanding platform findings
 
 - Source declares RAM at `0x40000000–0x50000000`; the physical base and usable/reserved extent remain unverified on Apple TV 2G.
@@ -125,6 +140,10 @@ Scope: offline source analysis and software-only validation. No hardware interac
 | M2.5 mocked-storage regression suite | Pass at `a486294`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
 | M2.5 reproducible ARM builds | Pass: two independent builds from `a486294` matched; ELF 361388 bytes, SHA-256 `b438bc4ac7f45fd70fec24fcba67251c21b9cec444186a0d4229b4d4564f1d7c`; flat image 300556 bytes, SHA-256 `7e65d52a10a5c8e88f64fea1cebc098304d00daba768ba2e27c0a84927ef996a` |
 | M2.5 peripheral/MMIO/IRQ/clock CSV shapes and provenance | Pass: peripheral inventory 19 records/12 fields; MMIO 21/8; IRQ 17/10; clock 83/14; source paths and commit IDs exist; `git diff --check` clean |
+| M2.6 mocked-storage regression suite | Pass at `2ec668a`: all five suites (`nand`, `hfs`, `lwvm`, `vsvfl`, `yaftl`); existing `auto_store` inline-declaration warnings remain |
+| M2.6 reproducible ARM builds | Pass: two independent clean builds from `2ec668a` matched; ELF 361388 bytes, SHA-256 `738986c4d6cf415ba23d9c53c683d428b04ca0e0be9f72c6e87d804abc4ff5f4`; flat image 300556 bytes, SHA-256 `fa8227e9dc58420afedebd183300190eba22678acefd79cf984fe12916f59fe1` |
+| M2.6 Linux driver map and source provenance | Pass: 21 data rows, 10 columns; stable release commit IDs resolved; all candidate paths and recorded licenses pinned to Linux `v6.18.67` |
+| M2.6 documentation whitespace | Pass: `git diff --check` clean |
 | Physical hardware validation | Not performed; out of scope |
 | Flashing/NAND operations | Not performed; prohibited for this milestone |
 
@@ -157,3 +176,13 @@ The peripheral audit documents and inventories are complete. Regression tests,
 two reproducible ARM builds, source-path/commit validation, CSV shape checks,
 and whitespace checks pass. No runtime source was modified. No physical
 hardware, flashing, NAND operation, or legacy Linux handoff was used.
+
+## M2.6 disposition
+
+The Linux driver compatibility report and machine-readable driver map are
+complete. Linux 6.18.y is recommended for further software investigation;
+the recommendation does not imply Apple TV 2G compatibility. All five
+mocked-storage suites pass, two clean ARM builds match, the driver-map CSV
+validates, and documentation whitespace is clean. No runtime source, driver,
+device tree, or boot behavior was changed. No physical hardware, flashing,
+NAND operation, or legacy Linux handoff was used. Stop after M2.6.
